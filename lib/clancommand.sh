@@ -198,6 +198,16 @@ clancommand_fight() {
 }
 
 clancommand_start() {
+  # Janela ja vista sem torneio (abaixo): nao pede a pagina de novo ate ela
+  # fechar. Antes, cada volta da janela de 5 min pedia de novo (~10 vezes
+  # por conta, 30/11/2026).
+  _cc_pula=; { read -r _cc_pula < "$TMP/torneq_pula"; } 2>/dev/null
+  case "$_cc_pula" in ''|*[!0-9]*) _cc_pula=0 ;; esac
+  if [ "$(date +%s)" -lt "$_cc_pula" ]; then
+    evento_cancelar clancommand 2>/dev/null
+    unset _cc_pula; return 0
+  fi
+  unset _cc_pula
   src_ram="$TMP/ccmd_src"
 
   # ?close=reward: fecha o resultado da batalha anterior, se aberto.
@@ -232,6 +242,8 @@ clancommand_start() {
     # Nada do torneio na pagina: libera a conta (mesmo criterio do
     # clancoliseum_start).
     printf "Torneio de equipe: sem inscricao disponivel agora - pulando\n"
+    # O resto da janela (5 min) tambem pula, sem pedir a pagina.
+    echo $(( $(date +%s) + 300 )) > "$TMP/torneq_pula" 2>/dev/null
     evento_cancelar clancommand 2>/dev/null
     rm -f "$src_ram"; unset src_ram _cc_link _cc_seg
     return 0

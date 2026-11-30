@@ -23,12 +23,10 @@ for _d in "$BASE"/BR_* "$BASE"/RU_*; do
     if [ -n "$FILTRO_CONTA" ]; then
         case "$_c" in *"$FILTRO_CONTA"*) ;; *) continue ;; esac
     fi
-    _logs=""
-    [ -f "$_d/sls.log.1" ] && _logs="$_d/sls.log.1"
-    [ -f "$_d/sls.log" ] && _logs="$_logs $_d/sls.log"
-    [ -n "$_logs" ] || continue
-    # shellcheck disable=SC2086
-    cat $_logs 2>/dev/null | awk -v conta="$_c" -v filtro="$FILTRO_EV" '
+    [ -f "$_d/sls.log.1" ] || [ -f "$_d/sls.log" ] || continue
+    # Caminhos entre aspas: conta com espaco no nome ("BR_Aro Borne") sumia
+    # do resumo (24 de 32 contas em 30/11/2026).
+    cat "$_d/sls.log.1" "$_d/sls.log" 2>/dev/null | awk -v conta="$_c" -v filtro="$FILTRO_EV" '
         function inicio(ev) {
             if (v) fecha("sem fim no log")
             v = 1; e = ev; n = 0; tr = 0; fa = 0; hmin = ""; motivo = ""; extra = ""
