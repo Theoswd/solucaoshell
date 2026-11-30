@@ -2689,7 +2689,9 @@ _r=`grep -rn -w 'TOYBOX\|server_scheme\|resource_allow\|update_check\|fetch_max_
 check "codigo morto: nenhuma chamada ao que foi removido" 0 "$_r"
 
 # --- start() repetido na janela de um evento sem inscricao so refaz o que venceu
-_r=`( TMP=\`mktemp -d\`; CLD=1; . "$LIB/info.sh" > /dev/null 2>&1; . "$LIB/crono.sh" > /dev/null 2>&1
+# HOME temporario: o portao da agenda le $HOME/.sls/agenda, e com o bot real
+# rodando na mesma maquina ela tinha menos de 25 min (o teste falhava).
+_r=`( TMP=\`mktemp -d\`; HOME="$TMP"; CLD=1; . "$LIB/info.sh" > /dev/null 2>&1; . "$LIB/crono.sh" > /dev/null 2>&1
       for _f in load_config clan_id clan_statue cq_antes messages_info \
                 descansar func_crono func_sleep cq_ajudar cq_elixir cq_mercador; do eval "$_f() { :; }"; done
       login_logoff() { return 0; }
@@ -2996,7 +2998,7 @@ _liga45() { # pocao(sim|nao) [lutas] -> "lutas=N alvos=A,B pocao=N POTION=S|N"
           _d="${2:-$TMP/SRC}"; echo "$1" >> "$TMP/sim_req"; _n=`cat "$TMP/sim_lutas"`
           case "$1" in
               /league/)
-                  _p="Lutas disponiveis: <b>$_n</b><br/>"
+                  _p="<img src='/images/icon/2hit.png' alt=''/> Lutas disponiveis: <b>$_n</b><br/>"
                   for _e in 302 312 322 332; do
                       _p="$_p<a href='/league/fight/$_e/?r=77'></a><b>$_e. Nome</b><br/>Força: 9999<br/>Saúde: 50<br/>Agilidade: 50<br/>Proteção: 50<br/><a class='btn' href='/league/fight/$_e/?r=77'>Atacar</a>"
                   done
@@ -3193,7 +3195,7 @@ _r=$( TMP="$_td12/lf"; URL="http://jogo"; export TMP URL; mkdir -p "$TMP"; : > "
       . "$LIB/league.sh" > /dev/null 2>&1
       load_config() { :; }; checkQuest() { return 1; }; player_stats() { :; }; sleep() { :; }
       fetch_page() { echo "$1" >> "$TMP/req"
-          printf '%s\n' "Lutas disponiveis: <b>3</b><a href='/league/fight/302/?r=1'></a>Força: 50<br/>" > "${2:-$TMP/SRC}"; }
+          printf '%s\n' "<img src='/images/icon/2hit.png' alt=''/> Lutas disponiveis: <b>3</b><a href='/league/fight/302/?r=1'></a>Força: 50<br/>" > "${2:-$TMP/SRC}"; }
       league_play > "$TMP/saida" 2>&1
       printf 'lutas=%s aviso=%s' "`grep -c '/league/fight/\|/league/potion/' "$TMP/req"`" "`grep -c 'Forca do personagem nao lida' "$TMP/saida"`" )
 check "liga: forca nao lida -> nenhuma luta nesta passagem" "lutas=0 aviso=1" "$_r"
@@ -3306,7 +3308,7 @@ _r=$( TMP="$_td13/lg"; URL="http://jogo"; export TMP URL; mkdir -p "$TMP"; : > "
       . "$LIB/league.sh" > /dev/null 2>&1
       load_config() { :; }; checkQuest() { return 1; }; player_stats() { echo 3165; }; sleep() { :; }
       fetch_page() { echo "$1" >> "$TMP/req"
-          printf '%s\n' "Lutas disponiveis: <b>3</b><a href='/league/fight/302/?r=1'></a><a href='/league/fight/312/?r=1'></a>" > "${2:-$TMP/SRC}"; }
+          printf '%s\n' "<img src='/images/icon/2hit.png' alt=''/> Lutas disponiveis: <b>3</b><a href='/league/fight/302/?r=1'></a><a href='/league/fight/312/?r=1'></a>" > "${2:-$TMP/SRC}"; }
       league_play > /dev/null 2>&1
       grep -c '/league/fight/\|/league/potion/' "$TMP/req" )
 check "liga: forca do adversario ilegivel -> nenhuma luta nem pocao" "0" "$_r"
@@ -3620,7 +3622,7 @@ _liga53() { # lutas -> pedidos
       N="$1"
       fetch_page() { echo "$1" >> "$TMP/req"; printf '%s' "$1" > "$TMP/.ult_req"; _d="${2:-$TMP/SRC}"
           case "$1" in
-              /league/) _p="Lutas disponiveis: <b>$N</b><br/>"
+              /league/) _p="<img src='/images/icon/2hit.png' alt=''/> Lutas disponiveis: <b>$N</b><br/>"
                   [ "$N" -eq 0 ] && _p="$_p Tempo restante para restauro: 05:29:02"
                   for _e in 302 312; do _p="$_p<a href='/league/fight/$_e/?r=7'></a>Força: 50<br/>Saúde: 50<br/>Agilidade: 50<br/>Proteção: 50<br/>"; done
                   echo "$_p" > "$_d" ;;
@@ -6770,6 +6772,74 @@ check "laco unico: os seis modulos chamam o luta_laco" 6 \
 check "laco unico: nenhum 'while _atk0=\$(date' sobrou nos modulos" 0 \
     "`cat "$LIB"/*.sh | grep -c 'while _atk0=\$(date'`"
 rm -rf "$_td138"; unset _td138 _g138 _e138; unset -f _eq138
+
+# =============================================================================
+# 3.9.138: logs de 30/11/2026 (Liga, painel de batalhas, Torneio de Equipe)
+# =============================================================================
+_td139=`mktemp -d`
+_I139="<img src='/images/icon/2hit.png' alt=''/>"
+# Lutas disponiveis pela linha certa, nao pelo primeiro <b> da pagina.
+_lutas139() {
+    ( TMP="$_td139/lt"; export TMP; mkdir -p "$TMP"; . "$LIB/league.sh" > /dev/null 2>&1
+      printf '%s\n' "$1" > "$TMP/LEAGUE_SRC"; echo /league/ > "$TMP/.ult_req"
+      fetch_available_fights > /dev/null 2>&1; printf '%s' "$AVAILABLE_FIGHTS" )
+}
+check "Liga: com o premio na frente, a colocacao (2o) nao vira lutas" 0 \
+    "`_lutas139 "Seu lugar na liga: $_I139 <b>2</b><br/>Pegue o premio<div class='block_zero'>$_I139 Lutas disponiveis: <b>0</b><br/>"`"
+check "Liga: lutas antes da colocacao, como sempre" 5 \
+    "`_lutas139 "<div class='block_zero'>$_I139 Lutas disponiveis: <b>5</b></div>Seu lugar na liga: $_I139 <b>10</b>"`"
+check "Liga: pagina russa (Осталось боев) com a colocacao 1" 4 \
+    "`_lutas139 "<div class='block_zero'>$_I139 Осталось боев: <b>4</b></div>Ваше место в лиге: $_I139 <b>1</b>"`"
+# HP abaixo de 10%: a resposta da luta traz o Restaurar (ouro). Uma luta so,
+# sem o Restaurar, e a volta na proxima passagem.
+_hp139() { # hp(baixo|ok) -> "lutas=N restaurar=N aviso"
+    ( TMP="$_td139/hp$1"; URL="http://jogo"; export TMP URL; mkdir -p "$TMP"
+      echo 5 > "$TMP/sim_lutas"; echo "$1" > "$TMP/sim_hp"; : > "$TMP/sim_req"
+      . "$LIB/league.sh" > /dev/null 2>&1
+      load_config() { :; }; checkQuest() { return 1; }; get_config() { echo 5; }
+      player_stats() { echo 3165; }; sleep() { :; }; ativ_marcar() { :; }
+      fetch_page() {
+          _d="${2:-$TMP/SRC}"; echo "$1" >> "$TMP/sim_req"; _n=`cat "$TMP/sim_lutas"`
+          case "$1" in
+              /league/)
+                  _p="<div class='block_zero'><img src='/images/icon/2hit.png' alt=''/> Lutas disponiveis: <b>$_n</b></div>"
+                  for _e in 302 312 322; do
+                      _p="$_p<a href='/league/fight/$_e/?r=77'></a><b>$_e. Nome</b><br/>Força: 50<br/>Saúde: 50<br/>Agilidade: 50<br/>Proteção: 50<br/><a class='btn' href='/league/fight/$_e/?r=77'>Atacar</a>"
+                  done
+                  printf '%s\n' "$_p" > "$_d" ;;
+              /league/fight/*)
+                  if [ "`cat "$TMP/sim_hp"`" = baixo ]; then
+                      printf '%s\n' "precisa de 10% pontos de vida<a class='btn' href='/lab/wizard/potion/?r=13&ref=/league/'>Restaurar</a>" > "$_d"
+                  else
+                      [ "$_n" -gt 0 ] && echo $((_n - 1)) > "$TMP/sim_lutas"; echo resultado > "$_d"
+                  fi ;;
+              *) : > "$_d" ;;
+          esac
+      }
+      liga_do_dia > "$TMP/saida" 2>&1
+      printf 'lutas=%s restaurar=%s' "`grep -c '^/league/fight/' "$TMP/sim_req"`" "`grep -c 'wizard' "$TMP/sim_req"`"
+      grep -q 'HP abaixo do minimo' "$TMP/saida" && printf ' aviso' )
+}
+check "Liga com HP abaixo de 10%: uma luta, sem Restaurar, avisa e volta depois" "lutas=1 restaurar=0 aviso" "`_hp139 baixo`"
+check "Liga com HP bom: as cinco lutas, sem aviso" "lutas=5 restaurar=0" "`_hp139 ok`"
+# Painel de batalhas: conta com espaco no nome aparece.
+mkdir -p "$_td139/bt/BR_Ana Maria"
+printf '%s\n' "https://jogo 12:25" "King of the Immortals will be started..." "Em batalha - HP: 900" "King ok" \
+    > "$_td139/bt/BR_Ana Maria/sls.log"
+check "batalhas.sh: conta com espaco no nome entra no resumo" "== Rei
+ Ana Maria 12:25 1 acoes HPmin 900 trocas 0 fogo 0 -" \
+    "`SLS_HOME="$_td139/bt" sh "$ROOT/status.sh" -batalhas | sed 's/  */ /g'`"
+# Torneio de Equipe sem nada na pagina: a janela inteira pula com um pedido.
+_r=$( TMP="$_td139/cc"; URL=http://jogo; export TMP URL; mkdir -p "$TMP"; : > "$TMP/req"
+      . "$LIB/info.sh" > /dev/null 2>&1; . "$LIB/clancommand.sh" > /dev/null 2>&1
+      run_curl_exec() { echo "$1" >> "$TMP/req"; echo "<a href='/clancommand/myteam/'>Equipe</a>"; }
+      time_exit() { wait "$!" 2>/dev/null; }; sleep() { :; }; evento_cancelar() { :; }
+      clancommand_start > /dev/null 2>&1; clancommand_start > /dev/null 2>&1; clancommand_start > /dev/null 2>&1
+      printf '%s' "`wc -l < "$TMP/req" | tr -d ' '`"
+      echo 1 > "$TMP/torneq_pula"; clancommand_start > /dev/null 2>&1
+      printf ' %s' "`wc -l < "$TMP/req" | tr -d ' '`" )
+check "torneio: sem nada na pagina, o resto da janela nao pede de novo; janela vencida pede" "1 2" "$_r"
+rm -rf "$_td139"; unset _td139 _I139; unset -f _lutas139 _hp139
 
 rm -f "$_LACO"
 printf "\n=== RESUMO ===\n"

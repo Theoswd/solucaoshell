@@ -17,7 +17,11 @@ fetch_available_fights() {
 
     if [ -f "$TMP/LEAGUE_SRC" ]; then
         printf "Looking for available fights...\n"
-        AVAILABLE_FIGHTS=`grep -o -E '<b>[0-5]</b>' "$TMP/LEAGUE_SRC" | head -n 1 | sed -n 's/.*<b>\([0-5]\)<\/b>.*/\1/p'`
+        # O numero da linha "Lutas disponiveis" (texto entre o icone e o <b>).
+        # A colocacao ("Seu lugar na liga: <icone> <b>2</b>") usa o mesmo
+        # icone sem texto e, com o premio na tela, vem antes: o primeiro <b>
+        # da pagina dava o lugar como lutas (Cpt Oliveira, 2o, 30/11/2026).
+        AVAILABLE_FIGHTS=`grep -o -E "2hit[.]png' alt=''/>[^<]*[^< ][^<]*<b>[0-9]+</b>" "$TMP/LEAGUE_SRC" | head -n 1 | sed -n 's/.*<b>\([0-5]\)<\/b>.*/\1/p'`
 
         case "$AVAILABLE_FIGHTS" in
             [0-5])
@@ -37,6 +41,13 @@ fetch_available_fights() {
 
     AVAILABLE_FIGHTS=${AVAILABLE_FIGHTS:-0}
     [ "$AVAILABLE_FIGHTS" -gt 0 ]
+}
+
+# HP abaixo do minimo da Liga (o jogo pede 10%): a resposta da luta traz
+# "precisa de 10% pontos de vida" e o Restaurar, que cobra ouro
+# (/lab/wizard/potion/?r=N&ref=/league/). A luta nao acontece.
+liga_hp_baixo() {
+    grep -q -E "wizard/potion/[?]r=[0-9]+&(amp;)?ref=/league/" "${1:-$TMP/SRC}" 2>/dev/null
 }
 
 # get_enemy_stat INDICE N: o primeiro numero de ": N" da pagina acima de 49,
@@ -298,6 +309,12 @@ league_play() {
                     printf "Strength (%s) > enemy (%s). Fighting %s.\n" "$PLAYER_STRENGTH" "$E_STRENGTH" "$ENEMY_NUMBER"
                     _lg_antes=$AVAILABLE_FIGHTS
                     fetch_page "$click"
+                    # HP baixo: nenhuma luta sai. Volta na proxima passagem
+                    # (30 min), sem a segunda tentativa e sem o Restaurar.
+                    if liga_hp_baixo; then
+                        printf "[LIGA] HP abaixo do minimo para lutar (o jogo pede 10%%) - volta na proxima passagem.\n"
+                        LIGA_LIDA=0; action="exit_loops"; continue
+                    fi
                     fights_done=$((fights_done + 1))
                     enemy_index=1
                     j=1
@@ -337,6 +354,10 @@ league_play() {
                         j=$((j - 2))
                         click=`grep -o -E "/league/fight/[0-9]{1,3}/\?r=[0-9]+" "$TMP/SRC" | sed -n "${j}p"`
                         fetch_page "$click"
+                        if liga_hp_baixo; then
+                            printf "[LIGA] HP abaixo do minimo para lutar (o jogo pede 10%%) - volta na proxima passagem.\n"
+                            LIGA_LIDA=0; action="exit_loops"; continue
+                        fi
                         fights_done=$((fights_done + 1))
                         fetch_available_fights
                         sleep 1s
