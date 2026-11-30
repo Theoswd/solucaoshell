@@ -77,92 +77,9 @@ flagfight_fight() {
   : > BREAK_LOOP
   cf_access
   cat USH > old_HP; _old_hp="$_hp"; _caiu=0
-  echo $(($(date +%s) - 20)) > last_dodge
-  echo $(($(date +%s) - 90)) > last_heal
-  echo $(($(date +%s) - LA)) > last_atk
-
-  # Teto de seguranca (luta_teto): quem encerra a luta e o jogo, pelo luta_acabou.
-  FIGHT_BREAK=`luta_teto`
-  # Link vazio nunca vira requisicao: cada ramo exige o proprio link na pagina.
-  # Um "date" por volta: o mesmo instante decide o teto e a recarga.
-  while _atk0=$(date +%s); [ ! -s "BREAK_LOOP" ] && [ "$_atk0" -le "$FIGHT_BREAK" ]; do
-    # _atk0 e o INICIO da volta: o tempo do request conta dentro da recarga.
-    # Uma leitura so do last_atk por volta.
-    read -r _latk < last_atk; _latk=$(( _atk0 - _latk ))
-    if [ -s SHIELD ] && \
-       [ "$_cura" = 1 ] && \
-       { read -r _lrec < last_heal; [ $(( _atk0 - _lrec )) -gt 90 ]; }; then
-      _saiu=0
-      (
-        read -r _l < SHIELD; run_curl_exec "${URL}$_l" > "$src_ram"
-      ) </dev/null > /dev/null 2>&1 &
-      time_exit 17; pedido_nao_saiu || _saiu=1
-      cf_access
-      # full_ram nunca e trocado pelo HP atual pos-escudo; so a base do dodge muda.
-      # Pedido que nao saiu (pedido_nao_saiu): a acao nao valeu.
-      if [ "$_saiu" = 1 ]; then
-        cat USH > old_HP; _old_hp="$_hp"; _caiu=0
-        date +%s > last_heal
-      fi
-
-    elif [ -s DODGE ] && [ "$_grey" = 0 ] && \
-         { read -r _lrec < last_dodge; [ $(( _atk0 - _lrec )) -gt 20 ]; } && \
-         [ "$_caiu" = 1 ]; then
-      _saiu=0
-      (
-        read -r _l < DODGE; run_curl_exec "${URL}$_l" > "$src_ram"
-      ) </dev/null > /dev/null 2>&1 &
-      time_exit 17; pedido_nao_saiu || _saiu=1
-      cf_access
-      # Pedido que nao saiu (pedido_nao_saiu): a acao nao valeu.
-      if [ "$_saiu" = 1 ]; then
-        cat USH > old_HP; _old_hp="$_hp"; _caiu=0
-        date +%s > last_dodge
-      fi
-
-    # Aliado na frente: troca de alvo (troca_aliado, em allies.sh). So por
-    # aliado (regra do dono), com fogo amigo para nao virar laco de trocas.
-    # 4s (LA) ou mais desde a acao anterior, como no clancommand: com "-ne"
-    # a troca saia com 0 a 3s, colada no ataque, e o jogo a recusava (3.9.109).
-    elif [ -s ATKRND ] && [ "$_latk" -ge "$LA" ] && [ "$_grey" = 0 ] && \
-         troca_aliado "$_atk0"; then
-      (
-        read -r _l < ATKRND; run_curl_exec "${URL}$_l" > "$src_ram"
-      ) </dev/null > /dev/null 2>&1 &
-      time_exit 17
-      cf_access
-      echo "$_atk0" > last_atk
-
-    elif [ -s ATK ] && \
-         [ "$_latk" -gt "$LA" ]; then
-      (
-        read -r _l < ATK; run_curl_exec "${URL}$_l" > "$src_ram"
-      ) </dev/null > /dev/null 2>&1 &
-      time_exit 17
-      cf_access
-      echo "$_atk0" > last_atk
-    else
-      # RECARGA DE ATAQUE — UMA REQUISICAO POR CICLO. So rele com o alvo grey
-      # ou sem link de ataque (senao dormiria sobre pagina sem acao); fora
-      # disso espera o restante da recarga, sem requisicao.
-      if [ "$_grey" = 1 ] || [ ! -s ATK ]; then
-        fetch_page "/flagfight" "$src_ram"
-        # A releitura ja e a reconfirmacao (sem a marca, o cf_access relia).
-        _reconf=1
-        cf_access
-        # Sempre: com o alvo cinza e ataque na tela, a releitura seguia sem pausa.
-        sleep 1
-      else
-        # Fim do giro: nunca espera zero (com _latk == LA o "-gt" ainda nao
-        # deixa o golpe sair e o laco giraria sem dormir).
-        _resta=$(( LA - _latk ))
-        [ "$_resta" -gt 0 ] || _resta=1
-        # Relogio do aparelho voltou (last_atk no futuro): nunca mais que LA.
-        [ "$_resta" -le "$LA" ] || _resta=$LA
-        sleep "$_resta"
-      fi
-    fi
-  done
+  # O laco de luta e um so para os eventos de cla (luta_laco, em info.sh).
+  LL_PG="$src_ram"; LL_RELE=/flagfight; LL_FP=1; LL_LER=cf_access; LL_BASE=USH; LL_CURA=escudo; LL_ESQ=caiu
+  luta_laco
 
   rm -f "$src_ram" "$full_ram"
   unset src_ram full_ram ACCESS cf_access

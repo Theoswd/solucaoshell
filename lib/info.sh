@@ -1,7 +1,7 @@
 #!/bin/sh
 
 # Versao global: o messages_info a imprime.
-versionNum="3.9.136"
+versionNum="3.9.137"
 # Aguarda o ultimo job em background ($! direto: PID pode ter 7+ digitos).
 # O argumento (segundos) e ignorado: quem corta e o --max-time do curl.
 time_exit() {
@@ -770,6 +770,196 @@ luta_teto() {
     case "$_lt_min" in ''|*[!0-9]*) _lt_min=30 ;; esac
     echo $(( `date +%s` + _lt_min * 60 ))
     unset _lt_min
+}
+
+# =============================================================================
+#  O LACO DE LUTA DOS EVENTOS DE CLA — UM SO PARA SEIS MODULOS (3.9.137)
+#
+#  Altares, Coliseu do Cla, Torneio de Equipe, Masmorra, Torneio dos Clas e
+#  Bandeiras tinham cada um a sua copia. A estrategia e a mesma de antes:
+#  cura > esquiva > troca por aliado > golpe > recarga, com os mesmos
+#  limiares e recargas (teste 138: os mesmos pedidos das copias da 3.9.136).
+#
+#  O modulo prepara a luta (leitor da pagina, HP, limiar, LA, BREAK_LOOP) e
+#  diz o que muda entre os eventos:
+#    LL_PG     arquivo onde a resposta e gravada
+#    LL_RELE   pagina relida na recarga (alvo cinza ou sem golpe na tela)
+#    LL_FP     1 = rele com o fetch_page (Bandeiras)
+#    LL_LER    funcao que le a pagina (cf_access; cc_access no Torneio de Equipe)
+#    LL_BASE   HP base da esquiva depois de uma acao: HP, ou USH
+#    LL_CURA   elixir | erva (elixir e erva gratis) | escudo (Bandeiras)
+#    LL_ERVA   secao da erva gratis (erva_gratis)
+#    LL_ESQ    devida (esquiva_devida) | caiu (Bandeiras: so com o HP caindo)
+#    LL_LIMIAR _hlhp, ou HLHP no Torneio de Equipe (o cc_access o regrava)
+#    LL_GREY   1 = golpe so com o alvo nao cinza (Torneio de Equipe)
+#    LL_PAUSA  pausa depois da troca de alvo (0.3s na Masmorra e no Torneio dos Clas)
+# =============================================================================
+
+# Relogio da volta sem processo (agora_s, do crono.sh, no worker); sem ele
+# (testes, modulo carregado sozinho), o date de antes.
+_ll_agora() {
+  if type agora_s > /dev/null 2>&1; then agora_s; else _AGORA=`date +%s`; fi
+}
+
+# Botao da cura na tela (elixir, elixir ou erva, escudo).
+_ll_botao_cura() {
+  case "$LL_CURA" in
+    escudo) [ -s SHIELD ] ;;
+    erva)   [ -s HEAL ] || [ -s GRASS ] ;;
+    *)      [ -s HEAL ] ;;
+  esac
+}
+
+# Esquivar agora? Bandeiras: o HP caiu; os demais: esquiva_devida.
+_ll_esquiva() {
+  if [ "$LL_ESQ" = caiu ]; then
+    [ "$_caiu" = 1 ]
+  elif [ "$LL_LIMIAR" = HLHP ]; then
+    esquiva_devida "$_hp" "$HLHP" "$_full_hp"
+  else
+    esquiva_devida "$_hp" "$_hlhp" "$_full_hp"
+  fi
+}
+
+luta_laco() {
+  _ll_agora
+  echo $(( _AGORA - 20 )) > last_dodge
+  echo $(( _AGORA - 90 )) > last_heal
+  echo $(( _AGORA - LA )) > last_atk
+
+  # Teto de seguranca (luta_teto): quem encerra a luta e o jogo, pelo luta_acabou.
+  FIGHT_BREAK=`luta_teto`
+  # SEM RELEITURA NO TOPO DO LACO: cada ramo ja rele apos a sua acao.
+  # Link vazio nunca vira requisicao: cada ramo exige o proprio link na pagina.
+  # Um relogio por volta: o mesmo instante decide o teto e a recarga.
+  while _ll_agora; _atk0=$_AGORA; [ ! -s "BREAK_LOOP" ] && [ "$_atk0" -le "$FIGHT_BREAK" ]; do
+    # _atk0 e o INICIO da volta: o tempo do request conta dentro da recarga.
+    # Uma leitura so do last_atk por volta.
+    read -r _latk < last_atk; _latk=$(( _atk0 - _latk ))
+    # PRIORIDADE 1 — CURA: manter a conta viva vem antes da esquiva.
+    if _ll_botao_cura && \
+       [ "$_cura" = 1 ] && \
+       { read -r _lrec < last_heal; [ $(( _atk0 - _lrec )) -gt 90 ]; }; then
+      _saiu=0; _hp_ant="$_hp"
+      case "$LL_CURA" in
+        escudo)
+          (
+            read -r _l < SHIELD; run_curl_exec "${URL}$_l" > "$LL_PG"
+          ) </dev/null > /dev/null 2>&1 &
+          time_exit 17; pedido_nao_saiu || _saiu=1
+          ;;
+        erva)
+          # Elixir primeiro; a erva gratis da resposta (ou a que ja estava na
+          # tela) sai em seguida.
+          if [ -s HEAL ]; then
+            (
+              read -r _l < HEAL; run_curl_exec "${URL}$_l" > "$LL_PG"
+            ) </dev/null > /dev/null 2>&1 &
+            time_exit 17; pedido_nao_saiu || _saiu=1
+            CURA_RC=$TE_RC
+            sleep 0.3s
+            erva_gratis "$LL_ERVA" "$LL_PG" > GRASS
+          fi
+          if [ -s GRASS ]; then
+            (
+              read -r _l < GRASS; run_curl_exec "${URL}$_l" > "$LL_PG"
+            ) </dev/null > /dev/null 2>&1 &
+            time_exit 17; pedido_nao_saiu || _saiu=1
+          fi
+          ;;
+        *)
+          (
+            read -r _l < HEAL; run_curl_exec "${URL}$_l" > "$LL_PG"
+          ) </dev/null > /dev/null 2>&1 &
+          time_exit 17; pedido_nao_saiu || _saiu=1
+          ;;
+      esac
+      $LL_LER
+      # FULL nunca e trocado pelo HP atual pos-cura; so a base do dodge muda.
+      # Pedido que nao saiu (pedido_nao_saiu): a acao nao valeu.
+      if [ "$_saiu" = 1 ]; then
+        cat "$LL_BASE" > old_HP; _old_hp="$_hp"; _caiu=0
+        _ll_agora
+        if [ "$LL_CURA" = escudo ]; then
+          echo "$_AGORA" > last_heal
+        else
+          # A pagina confirma a cura? Sem confirmacao, uma nova tentativa em
+          # LA segundos (cura_relogio).
+          _ll_b=0; [ -s HEAL ] && _ll_b=1
+          cura_relogio "$_AGORA" "$_hp_ant" "$_hp" "$_ll_b" "$LA"
+          echo "$CURA_RELOGIO" > last_heal
+        fi
+      fi
+
+    # PRIORIDADE 2 — ESQUIVA (regra do dono, 3.9.112): vida abaixo do limiar,
+    # sem elixir (sem botao ou na recarga) e 20% do HP perdidos em 15s.
+    elif [ -s DODGE ] && [ "$_grey" = 0 ] && \
+         { read -r _lrec < last_dodge; [ $(( _atk0 - _lrec )) -gt 20 ]; } && \
+         _ll_esquiva; then
+      _saiu=0
+      (
+        read -r _l < DODGE; run_curl_exec "${URL}$_l" > "$LL_PG"
+      ) </dev/null > /dev/null 2>&1 &
+      time_exit 17; pedido_nao_saiu || _saiu=1
+      $LL_LER
+      # Pedido que nao saiu (pedido_nao_saiu): a acao nao valeu.
+      if [ "$_saiu" = 1 ]; then
+        cat "$LL_BASE" > old_HP; _old_hp="$_hp"; _caiu=0
+        _ll_agora; echo "$_AGORA" > last_dodge
+      fi
+
+    # Aliado na frente: troca de alvo (troca_aliado, em allies.sh). So por
+    # aliado (regra do dono), com fogo amigo para nao virar laco de trocas.
+    # 4s (LA) ou mais desde a acao anterior: com "-ne" a troca saia com 0 a
+    # 3s, colada no ataque, e o jogo a recusava (3.9.109).
+    elif [ -s ATKRND ] && [ "$_latk" -ge "$LA" ] && [ "$_grey" = 0 ] && \
+         troca_aliado "$_atk0"; then
+      (
+        read -r _l < ATKRND; run_curl_exec "${URL}$_l" > "$LL_PG"
+      ) </dev/null > /dev/null 2>&1 &
+      time_exit 17
+      $LL_LER
+      echo "$_atk0" > last_atk
+      [ -n "$LL_PAUSA" ] && sleep "$LL_PAUSA"
+
+    elif [ -s ATK ] && \
+         [ "$_latk" -gt "$LA" ] && \
+         { [ "$LL_GREY" != 1 ] || [ "$_grey" = 0 ]; }; then
+      (
+        read -r _l < ATK; run_curl_exec "${URL}$_l" > "$LL_PG"
+      ) </dev/null > /dev/null 2>&1 &
+      time_exit 17
+      $LL_LER
+      echo "$_atk0" > last_atk
+    else
+      # RECARGA DE ATAQUE — UMA REQUISICAO POR CICLO. So rele com o alvo grey
+      # ou sem link de ataque (senao dormiria sobre pagina sem acao).
+      if [ "$_grey" = 1 ] || [ ! -s ATK ]; then
+        if [ "$LL_FP" = 1 ]; then
+          fetch_page "$LL_RELE" "$LL_PG"
+        else
+          (
+            run_curl_exec "${URL}$LL_RELE" > "$LL_PG"
+          ) </dev/null > /dev/null 2>&1 &
+          time_exit 17
+        fi
+        # A releitura ja e a reconfirmacao (sem a marca, o leitor relia).
+        _reconf=1
+        $LL_LER
+        # Sempre: com o alvo cinza e ataque na tela, a releitura seguia sem pausa.
+        sleep 1
+      else
+        # Fim do giro: nunca espera zero (com _latk == LA o "-gt" ainda nao
+        # deixa o golpe sair e o laco giraria sem dormir).
+        _resta=$(( LA - _latk ))
+        [ "$_resta" -gt 0 ] || _resta=1
+        # Relogio do aparelho voltou (last_atk no futuro): nunca mais que LA.
+        [ "$_resta" -le "$LA" ] || _resta=$LA
+        sleep "$_resta"
+      fi
+    fi
+  done
+  unset LL_PG LL_RELE LL_FP LL_LER LL_BASE LL_CURA LL_ERVA LL_ESQ LL_LIMIAR LL_GREY LL_PAUSA _ll_b
 }
 
 # Classifica a pagina de luta: estado_luta ARQUIVO SECAO

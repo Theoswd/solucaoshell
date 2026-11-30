@@ -184,25 +184,6 @@ cq_concluir() {
     [ "$_n" -gt 0 ]
 }
 
-# cq_ajudar
-# Apoia missoes de companheiros que estejam perto de concluir.
-# A ajuda nao cobra ouro no jogo.
-cq_ajudar() {
-    [ "${FUNC_clan_help:-y}" = "y" ] || return 1
-    cq_pagina || return 1
-
-    for _id in 1 2 3 4 5 6 7 8; do
-        cq_pagina || break
-        _cl=`grep -o -E "/clan/${CLD}/quest/help/${_id}/?[?]r=[0-9]+" "$TMP/CQUEST" | sed -n 1p`
-        [ -n "$_cl" ] || continue
-        fetch_page "$_cl" || continue
-        cq_invalidar
-        printf "Ajuda em missao do cla (#%s)\n" "$_id"
-    done
-    unset _id _cl
-    return 0
-}
-
 # Concluir missao pagando ouro foi removido: as missoes so avancam pelo jogo.
 
 # cq_antes <tipo>
