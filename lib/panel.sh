@@ -888,14 +888,8 @@ combate_de_v() {
 # ============================================================
 
 # Arquivo da pagina de luta mais recente desta conta: cada modulo usa um nome
-# (SRC, src.html, ccol_src...), e o mais novo e o da luta em andamento.
-pagina_batalha() {
-    pagina_batalha_v "$1"
-    printf '%s' "$PAGINA_BATALHA"
-}
-
-# O mesmo, sem processo: deixa o caminho em PAGINA_BATALHA (a captura com
-# `...` do pagina_batalha era um subshell por conta em combate e desenho).
+# (SRC, src.html, ccol_src...), e o mais novo e o da luta em andamento. Sem
+# processo: deixa o caminho em PAGINA_BATALHA.
 pagina_batalha_v() {
     PAGINA_BATALHA=""
     for _pb_c in "$1/SRC" "$1/src.html" "$1/ccol_src" "$1/col_src" \

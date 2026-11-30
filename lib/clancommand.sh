@@ -186,95 +186,10 @@ clancommand_fight() {
   cc_access
   > BREAK_LOOP
   cat HP > old_HP 2>/dev/null; _old_hp="$_hp"; _caiu=0
-  echo $(($(date +%s) - 20)) > last_dodge
-  echo $(($(date +%s) - 90)) > last_heal
-  echo $(($(date +%s) - LA)) > last_atk
-
-  FIGHT_BREAK=`luta_teto`
-  # Link vazio nunca vira requisicao: cada ramo exige o proprio link.
-  # Um "date" por volta: o mesmo instante decide o teto e a recarga.
-  while _atk0=$(date +%s); [ ! -s "BREAK_LOOP" ] && [ "$_atk0" -le "$FIGHT_BREAK" ]; do
-    read -r _latk < last_atk; _latk=$(( _atk0 - _latk ))
-
-    if [ -s HEAL ] && \
-       [ "$_cura" = 1 ] && \
-       { read -r _lrec < last_heal; [ $(( _atk0 - _lrec )) -gt 90 ]; }; then
-      _saiu=0; _hp_ant="$_hp"
-      (
-        read -r _l < HEAL; run_curl_exec "${URL}$_l" > "$src_ram"
-      ) </dev/null > /dev/null 2>&1 &
-      time_exit 17; pedido_nao_saiu || _saiu=1
-      cc_access
-      # Pedido que nao saiu (pedido_nao_saiu): a acao nao valeu.
-      if [ "$_saiu" = 1 ]; then
-        cat HP > old_HP; _old_hp="$_hp"; _caiu=0
-        # A pagina confirma a cura? Sem confirmacao, uma nova tentativa em
-        # LA segundos (cura_relogio, em info.sh).
-        cura_relogio "`date +%s`" "$_hp_ant" "$_hp" "`[ -s HEAL ] && echo 1 || echo 0`" "$LA"
-        echo "$CURA_RELOGIO" > last_heal
-      fi
-
-    # ESQUIVA (regra do dono, 3.9.112): vida abaixo do limiar, sem elixir
-    # (sem botao ou na recarga) e 20% do HP perdidos em 15s.
-    elif [ -s DODGE ] && [ "$_grey" = 0 ] && \
-         { read -r _lrec < last_dodge; [ $(( _atk0 - _lrec )) -gt 20 ]; } && \
-         esquiva_devida "$_hp" "$HLHP" "$_full_hp"; then
-      _saiu=0
-      (
-        read -r _l < DODGE; run_curl_exec "${URL}$_l" > "$src_ram"
-      ) </dev/null > /dev/null 2>&1 &
-      time_exit 17; pedido_nao_saiu || _saiu=1
-      cc_access
-      # Pedido que nao saiu (pedido_nao_saiu): a acao nao valeu.
-      if [ "$_saiu" = 1 ]; then
-        cat HP > old_HP; _old_hp="$_hp"; _caiu=0
-        date +%s > last_dodge
-      fi
-
-    # Aliado na frente: troca de alvo (troca_aliado, em allies.sh). So por
-    # aliado: trocar tambem por inimigo forte deixava a conta sem atacar.
-    elif [ -s ATKRND ] && [ "$_latk" -ge "$LA" ] && [ "$_grey" = 0 ] && \
-         troca_aliado "$_atk0"; then
-      (
-        read -r _l < ATKRND; run_curl_exec "${URL}$_l" > "$src_ram"
-      ) </dev/null > /dev/null 2>&1 &
-      time_exit 17
-      cc_access
-      echo "$_atk0" > last_atk
-
-    elif [ -s ATK ] && \
-         [ "$_latk" -gt "$LA" ] && \
-         [ "$_grey" = 0 ]; then
-      (
-        read -r _l < ATK; run_curl_exec "${URL}$_l" > "$src_ram"
-      ) </dev/null > /dev/null 2>&1 &
-      time_exit 17
-      cc_access
-      echo "$_atk0" > last_atk
-
-    else
-      # RECARGA — UMA REQUISICAO POR CICLO. So rele com o alvo grey ou sem
-      # ataque na leitura, para nao dormir sobre uma pagina sem acao.
-      if [ "$_grey" = 1 ] || [ ! -s ATK ]; then
-        (
-          run_curl_exec "$URL/clancommand/" > "$src_ram"
-        ) </dev/null > /dev/null 2>&1 &
-        time_exit 17
-        # A releitura ja e a reconfirmacao (sem a marca, o cc_access relia).
-        _reconf=1
-        cc_access
-        sleep 1
-      else
-        # Fim do giro: nunca espera zero (com _latk == LA o "-gt" ainda nao
-        # deixa o golpe sair e o laco giraria sem dormir).
-        _resta=$(( LA - _latk ))
-        [ "$_resta" -gt 0 ] || _resta=1
-        # Relogio do aparelho voltou (last_atk no futuro): nunca mais que LA.
-        [ "$_resta" -le "$LA" ] || _resta=$LA
-        sleep "$_resta"
-      fi
-    fi
-  done
+  # O laco de luta e um so para os eventos de cla (luta_laco, em info.sh).
+  LL_PG="$src_ram"; LL_RELE=/clancommand/; LL_LER=cc_access; LL_BASE=HP; LL_CURA=elixir; LL_ESQ=devida
+  LL_LIMIAR=HLHP; LL_GREY=1
+  luta_laco
 
   rm -f "$src_ram"
   unset src_ram cc_access _cc_acao _emluta _reconf _atk0 _latk _resta

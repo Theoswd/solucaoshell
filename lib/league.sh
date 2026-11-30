@@ -22,6 +22,8 @@ fetch_available_fights() {
         case "$AVAILABLE_FIGHTS" in
             [0-5])
                 printf "Available fights: %s\n" "$AVAILABLE_FIGHTS"
+                # A visita do dia conta: a pagina da Liga foi lida (liga_do_dia).
+                LIGA_LIDA=1
                 ;;
             *)
                 printf "Error: No available fights or not found.\n" >> "$TMP/ERROR_DEBUG"
@@ -37,24 +39,18 @@ fetch_available_fights() {
     [ "$AVAILABLE_FIGHTS" -gt 0 ]
 }
 
+# get_enemy_stat INDICE N: o primeiro numero de ": N" da pagina acima de 49,
+# da posicao INDICE+N em diante, olhando no maximo 10. Um awk so, no lugar
+# de ate 10 voltas de grep|sed|tr|tr (mesmo resultado, teste 137).
 get_enemy_stat() {
-    index=$1
-    stat_num=$2
-    attempts=0
-    max_attempts=10
-
-    while [ "$attempts" -lt "$max_attempts" ]; do
-        stat=`grep -o -E ': [0-9]+' "$TMP/SRC" | sed -n "$((index + stat_num))s/: //p" | tr -d '()' | tr -d ' '`
-
-        if [ -n "$stat" ] && [ "$stat" -gt 49 ]; then
-            echo "$stat"
-            return 0
-        fi
-        stat_num=$((stat_num + 1))
-        attempts=$((attempts + 1))
-    done
-
-    printf "Error: Stat not found after %s attempts.\n" "$max_attempts" >> "$TMP/ERROR_DEBUG"
+    stat=`awk -v ini=$(( $1 + $2 )) '
+        { s = $0
+          while (match(s, /: [0-9]+/)) {
+              n++; v = substr(s, RSTART + 2, RLENGTH - 2); s = substr(s, RSTART + RLENGTH)
+              if (n >= ini && n < ini + 10 && v + 0 > 49) { print v; exit }
+          } }' "$TMP/SRC" 2>/dev/null`
+    if [ -n "$stat" ]; then echo "$stat"; return 0; fi
+    printf "Error: Stat not found after 10 attempts.\n" >> "$TMP/ERROR_DEBUG"
     return 1
 }
 
@@ -134,10 +130,20 @@ league_restauro_pendente() {
 # A VISITA DO DIA: missao do cla de Liga, recompensa e as cinco lutas. Chamada
 # pela varredura (00:30 em diante) e na entrada do bot. Fechada, nao faz nada:
 # nem toma a missao do cla (lutas que nao vao acontecer) nem marca o intervalo.
+#
+# Regra do dono (29/11/2026): UMA visita por dia. Com a pagina da Liga lida,
+# a proxima e as 00:30, mesmo sobrando luta (adversarios mais fortes, sem
+# pocao, teto do laco). Sem a pagina (rede), tenta de novo em 30 min.
 liga_do_dia() {
     league_restauro_pendente && return 1
+    LIGA_LIDA=0
     league_play 2>/dev/null
     ativ_marcar liga
+    if [ "$LIGA_LIDA" = 1 ] && ! league_restauro_pendente; then
+        league_volta_0030
+    fi
+    unset LIGA_LIDA LEAGUE_RESTAURO_MIN
+    return 0
 }
 
 # AS ATIVIDADES CABEM NO INTERVALO ENTRE OS EVENTOS (regra do dono).
@@ -242,10 +248,10 @@ league_play() {
     j=1
     enemy_index=1
 
-    # O LACO DAS LUTAS TEM TETO (40 voltas, 5 min): uma luta que o servidor
-    # nao registra nao desce o contador e prenderia a conta na Liga.
+    # O LACO DAS LUTAS TEM TETO (60 voltas, 5 min): uma luta que o servidor
+    # nao registra nao desce o contador e prenderia a conta na Liga. Cada
+    # adversario pulado gasta 2 voltas: 5 lutas atras de 3 pulos ja sao 40.
     _lg_fim=$(( `date +%s` + 300 ))
-    _lg_travada=0
     _lg_voltas=0
     _lg_falhas=0
     # Forca nao lida (/train sem resposta): comparado com vazio, todo
@@ -253,10 +259,11 @@ league_play() {
     case "$PLAYER_STRENGTH" in
         ''|*[!0-9]*)
             PLAYER_STRENGTH=""
-            [ "${AVAILABLE_FIGHTS:-0}" -gt 0 ] && \
+            # Rede: a visita nao conta (liga_do_dia tenta de novo em 30 min).
+            [ "${AVAILABLE_FIGHTS:-0}" -gt 0 ] && LIGA_LIDA=0 && \
                 printf "[LIGA] Forca do personagem nao lida - lutas na proxima passagem.\n" ;;
     esac
-    while [ -n "$PLAYER_STRENGTH" ] && [ "$AVAILABLE_FIGHTS" -gt 0 ] && [ "$_lg_voltas" -lt 40 ] && \
+    while [ -n "$PLAYER_STRENGTH" ] && [ "$AVAILABLE_FIGHTS" -gt 0 ] && [ "$_lg_voltas" -lt 60 ] && \
           [ "`date +%s`" -lt "$_lg_fim" ]; do
         _lg_voltas=$((_lg_voltas + 1))
         case "$action" in
@@ -268,10 +275,9 @@ league_play() {
                 if [ -n "$click" ]; then
                     ENEMY_NUMBER=`echo "$click" | grep -o -E '[0-9]+' | head -n 1`
                     INDEX=$(((enemy_index - 1) * 4))
+                    # So a forca decide (saude, agilidade e protecao eram
+                    # lidas e nunca usadas: 12 processos por adversario).
                     E_STRENGTH=`get_enemy_stat "$INDEX" 1`
-                    E_HEALTH=`get_enemy_stat "$INDEX" 2`
-                    E_AGILITY=`get_enemy_stat "$INDEX" 3`
-                    E_PROTECTION=`get_enemy_stat "$INDEX" 4`
                     printf "Enemy Number: %s\n" "$ENEMY_NUMBER"
                     action="fight_or_skip"
                 else
@@ -286,7 +292,7 @@ league_play() {
                 case "$E_STRENGTH" in
                     ''|*[!0-9]*)
                         printf "[LIGA] Forca do adversario nao lida - volta na proxima passagem.\n"
-                        action="exit_loops"; continue ;;
+                        LIGA_LIDA=0; action="exit_loops"; continue ;;
                 esac
                 if [ "$PLAYER_STRENGTH" -gt "$E_STRENGTH" ] || [ -f "$TMP/POTION" ]; then
                     printf "Strength (%s) > enemy (%s). Fighting %s.\n" "$PLAYER_STRENGTH" "$E_STRENGTH" "$ENEMY_NUMBER"
@@ -310,7 +316,7 @@ league_play() {
                         printf "[LIGA] A luta nao contou (lutas disponiveis: %s).\n" "$AVAILABLE_FIGHTS"
                         if [ "$_lg_falhas" -ge 2 ]; then
                             printf "[LIGA] Duas lutas seguidas sem contar - volta na proxima passagem (resposta em %s).\n" "$TMP/liga_luta_nao_contou.html"
-                            action="exit_loops"
+                            LIGA_LIDA=0; action="exit_loops"
                         else
                             enemy_index=2
                             j=3
@@ -351,7 +357,6 @@ league_play() {
                         # atacaria sem olhar a forca e perderia uma luta.
                         if [ -z "$potion_click" ]; then
                             printf "[LIGA] Sem pocao e os adversarios sao mais fortes - volta as 00:30.\n"
-                            _lg_travada=1
                             action="exit_loops"
                         elif fetch_page "$potion_click"; then
                             printf "Used a potion\n"
@@ -362,15 +367,13 @@ league_play() {
                             action="check_fights"
                         else
                             printf "[LIGA] A pocao nao respondeu (rede) - volta na proxima passagem.\n"
-                            action="exit_loops"
+                            LIGA_LIDA=0; action="exit_loops"
                         fi
                     elif [ -z "$last_click" ]; then
                         # Ultima luta do dia e todos mais fortes (a pocao so
-                        # vale com 2+ lutas): sem a anotacao a Liga voltava a
-                        # cada 30 min, pulava os quatro e retomava as missoes
-                        # 1 e 2 do cla ("No fight buttons found for button 9").
+                        # vale com 2+ lutas): a visita termina aqui; a volta
+                        # as 00:30 e da liga_do_dia (uma visita por dia).
                         printf "[LIGA] Resta 1 luta e os adversarios sao mais fortes - volta as 00:30.\n"
-                        _lg_travada=1
                         action="exit_loops"
                     else
                         action="check_fights"
@@ -398,14 +401,12 @@ league_play() {
                 ;;
         esac
     done
-    [ "$_lg_voltas" -ge 40 ] || [ "`date +%s`" -ge "$_lg_fim" ] && \
+    # O aviso so com luta sobrando: as 5 feitas na volta 40 nao sao teto.
+    if [ "${AVAILABLE_FIGHTS:-0}" -gt 0 ] 2>/dev/null && \
+       { [ "$_lg_voltas" -ge 60 ] || [ "`date +%s`" -ge "$_lg_fim" ]; }; then
         printf "[LIGA] Teto do laco atingido (%s voltas) - segue para as demais atividades.\n" "$_lg_voltas"
+    fi
     unset _lg_fim _lg_voltas _lg_falhas _lg_antes _lg_pg
-    # Regra do dono: uma visita por dia. Sobrou luta que nao da para fazer
-    # (mais fortes e sem pocao): sem o relogio da pagina (so vem com o
-    # contador em zero), a volta e as 00:30 do relogio do aparelho.
-    [ "$_lg_travada" = 1 ] && league_volta_0030
-    unset _lg_travada
 
     # COLETA DA RECOMPENSA, fora do laco de lutas: so limpa o estado com a
     # confirmacao do servidor. Liberar cinco lutas novas NAO apaga o estado.

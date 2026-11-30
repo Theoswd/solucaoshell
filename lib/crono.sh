@@ -8,7 +8,7 @@
 #  volta mais o que o uptime andou, lido com "read", sem processo (erro de
 #  no maximo 1s; os portoes contam minutos).
 #  Sem relogio_sync (fora do laco, testes) ou sem /proc/uptime, cada funcao
-#  chama o date. As lutas nao usam isto: golpe e esquiva seguem com o date.
+#  chama o date. As lutas tambem usam (luta_laco, em info.sh, desde a 3.9.137).
 # ============================================================
 relogio_sync() {
     set -- `date '+%s %H %M %S %d'`
@@ -365,17 +365,6 @@ masmorra_adiar() {
 #     $TMP/next_caverna   $TMP/next_campanha   (epoch em que a atividade volta)
 # ---------------------------------------------------------------------------
 
-# "21:04" ou "1:02:03" -> segundos, sem processo.
-relogio_seg_sh() {
-    _rs_ifs=$IFS; IFS=:; set -- $1; IFS=$_rs_ifs; unset _rs_ifs
-    _rs_a=${1#0}; _rs_b=${2#0}; _rs_c=${3#0}
-    case $# in
-        2) echo $(( ${_rs_a:-0} * 60 + ${_rs_b:-0} )) ;;
-        3) echo $(( ${_rs_a:-0} * 3600 + ${_rs_b:-0} * 60 + ${_rs_c:-0} )) ;;
-    esac
-    unset _rs_a _rs_b _rs_c
-}
-
 relogio_liberado() { # nome -> 0 vencido, 1 ainda nao, 2 sem marca
     _rl=; { read -r _rl < "$TMP/next_$1"; } 2>/dev/null
     case "$_rl" in ''|*[!0-9]*) unset _rl; return 2 ;; esac
@@ -446,13 +435,6 @@ caverna_aplicar() {
         ''|-|*[!0-9]*) : ;;
         *)           relogio_anotar caverna $(( _DL_CAVE + 30 )) ;;
     esac
-}
-
-# Le o relogio da caverna no menu de uma pagina ($1). Mesma leitura do
-# descanso (descanso_ler).
-caverna_ler_menu() {
-    descanso_ler "$1"
-    caverna_aplicar
 }
 
 caverna_liberada() {

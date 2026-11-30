@@ -40,6 +40,15 @@ check(){ # check "descricao" valor_esperado valor_obtido
     if [ "$2" = "$3" ]; then ok "$1 ($3)"; else bad "$1 (esperado=$2 obtido=$3)"; fi
 }
 
+# O laco de luta dos eventos de cla mora no info.sh (luta_laco, 3.9.137). As
+# conferencias de texto leem o modulo junto com o laco que ele chama.
+_LACO=`mktemp`
+awk '/^_ll_agora\(\) \{/ { p = 1 } p { print } p && /^luta_laco\(\) \{/ { l = 1 } l && /^\}/ { exit }' "$LIB/info.sh" > "$_LACO"
+laco_de() { # MODULO.sh -> texto do modulo (+ luta_laco, se ele o chama)
+    cat "$LIB/$1"
+    if grep -q '^ *luta_laco$' "$LIB/$1"; then cat "$_LACO"; fi
+}
+
 # ---- helpers que replicam EXATAMENTE as expressoes usadas nos modulos ------
 hp_percent() { # HP_ATUAL HP_MAXIMO -> percentual inteiro (ou "-" se invalido)
     _a="$1"; _m="$2"
@@ -187,8 +196,8 @@ printf "\n=== 5. Prioridade da cura x esquiva (altars, torneio e duelo de cla) =
 # Nesses modulos a cura deve ser avaliada ANTES da esquiva, para a conta nao
 # morrer esperando a releitura de HP que so viria depois do dodge.
 for f in altars.sh clanfight.sh clandmg.sh; do
-    _heal_ln=$(grep -n 'read -r _l < HEAL; run_curl_exec "${URL}$_l"' "$LIB/$f" | head -n1 | cut -d: -f1)
-    _dodge_ln=$(grep -n 'read -r _l < DODGE; run_curl_exec "${URL}$_l"' "$LIB/$f" | head -n1 | cut -d: -f1)
+    _heal_ln=$(laco_de "$f" | grep -n 'read -r _l < HEAL; run_curl_exec "${URL}$_l"' | head -n1 | cut -d: -f1)
+    _dodge_ln=$(laco_de "$f" | grep -n 'read -r _l < DODGE; run_curl_exec "${URL}$_l"' | head -n1 | cut -d: -f1)
     if [ -n "$_heal_ln" ] && [ -n "$_dodge_ln" ] && [ "$_heal_ln" -lt "$_dodge_ln" ]; then
         ok "$f: cura (linha $_heal_ln) antes da esquiva (linha $_dodge_ln)"
     else
@@ -197,8 +206,8 @@ for f in altars.sh clanfight.sh clandmg.sh; do
 done
 # flagfight e clancoliseum ja eram cura-primeiro
 for f in flagfight.sh clancoliseum.sh; do
-    _heal_ln=$(grep -n '< HEAL;\|< SHIELD;' "$LIB/$f" | head -n1 | cut -d: -f1)
-    _dodge_ln=$(grep -n '< DODGE;' "$LIB/$f" | head -n1 | cut -d: -f1)
+    _heal_ln=$(laco_de "$f" | grep -n '< HEAL;\|< SHIELD;' | head -n1 | cut -d: -f1)
+    _dodge_ln=$(laco_de "$f" | grep -n '< DODGE;' | head -n1 | cut -d: -f1)
     if [ -n "$_heal_ln" ] && [ -n "$_dodge_ln" ] && [ "$_heal_ln" -lt "$_dodge_ln" ]; then
         ok "$f: cura/escudo antes da esquiva"
     else
@@ -212,7 +221,7 @@ printf "\n=== 6. Uma requisicao por ciclo: recarga espera sem requisitar ===\n"
 for f in clanfight.sh clandmg.sh altars.sh coliseum.sh clancoliseum.sh flagfight.sh clancommand.sh; do
     # O Coliseu (3.9.107) acorda no minimo da troca quando ela e a proxima
     # acao: _col_alvo e o LA ou o COL_TROCA_MIN.
-    if grep -q 'LA - _latk\|LA - .*last_atk\|LA - time_since_last_atk\|_col_alvo - time_since_last_atk' "$LIB/$f"; then
+    if laco_de "$f" | grep -q 'LA - _latk\|LA - .*last_atk\|LA - time_since_last_atk\|_col_alvo - time_since_last_atk'; then
         ok "$f: espera o restante da recarga (sleep do cooldown, sem request)"
     else
         bad "$f: nao encontrou a espera de recarga sem requisicao"
@@ -220,7 +229,7 @@ for f in clanfight.sh clandmg.sh altars.sh coliseum.sh clancoliseum.sh flagfight
 done
 # E o topo do laco nao rele a pagina de novo (reparse redundante removido).
 for f in clanfight.sh clandmg.sh altars.sh; do
-    if grep -q 'SEM RELEITURA NO TOPO DO LACO' "$LIB/$f"; then
+    if laco_de "$f" | grep -q 'SEM RELEITURA NO TOPO DO LACO'; then
         ok "$f: reparse redundante do topo do laco removido"
     else
         bad "$f: ainda ha releitura redundante no topo do laco"
@@ -1196,7 +1205,7 @@ if [ -f "$_al" ]; then
     # A consulta a lista mora no aliado_ler (allies.sh), com a lista de cla
     # nas batalhas de cla e a do Rei no Rei; a troca sai pelo troca_aliado.
     for _m in altars clancoliseum clandmg clanfight flagfight clancommand; do
-        grep -q '^ *aliado_ler cla$' "$LIB/$_m.sh" && grep -q 'troca_aliado "\$_atk0"' "$LIB/$_m.sh" \
+        grep -q '^ *aliado_ler cla$' "$LIB/$_m.sh" && laco_de "$_m.sh" | grep -q 'troca_aliado "\$_atk0"' \
             && ok "$_m protege aliado (lista do cla)" || bad "$_m nao protege aliado"
     done
     grep -q '^ *aliado_ler$' "$LIB/king.sh" && grep -q 'troca_aliado "\$_agora"' "$LIB/king.sh" \
@@ -1408,7 +1417,7 @@ for _p in "altars.sh HEAL DODGE ATKRND ATK" "clanfight.sh HEAL DODGE ATKRND ATK"
           "clandmg.sh HEAL DODGE ATKRND ATK" "clancoliseum.sh HEAL DODGE ATKRND ATK" \
           "flagfight.sh SHIELD DODGE ATKRND ATK"; do
     set -- $_p; _m="$1"; shift; _sem=""
-    for _l in "$@"; do grep -q "\[ -s $_l \]" "$LIB/$_m" || _sem="$_sem $_l"; done
+    for _l in "$@"; do laco_de "$_m" | grep -q "\[ -s $_l \]" || _sem="$_sem $_l"; done
     [ -z "$_sem" ] && ok "$_m: nenhuma acao com link vazio" \
                    || bad "$_m: pode pedir a pagina inicial com link vazio:$_sem"
 done
@@ -1416,7 +1425,7 @@ done
 # RELER a pagina quando nao ha link de ataque — senao o laco dormia sobre uma
 # pagina sem acao ate o teto (achado na simulacao desta correcao).
 for _m in altars.sh clanfight.sh clandmg.sh clancoliseum.sh flagfight.sh clancommand.sh; do
-    grep -q '\[ "\$_grey" = 1 \] || \[ ! -s ATK \]' "$LIB/$_m" \
+    laco_de "$_m" | grep -q '\[ "\$_grey" = 1 \] || \[ ! -s ATK \]' \
         && ok "$_m: sem link de ataque, rele a pagina do evento" \
         || bad "$_m: sem link de ataque o laco dorme sem reler"
 done
@@ -1787,9 +1796,9 @@ for _p in "flagfight.sh 1000 1400" "clanfight.sh 5500 5900" "clandmg.sh 2500 290
 done
 
 # --- 31.2 Liga e missao do Coliseu: lacos com teto ---------------------------
-if sed -n '/^league_play()/,/^}/p' "$LIB/league.sh" | grep -q '_lg_voltas" -lt 40' && \
+if sed -n '/^league_play()/,/^}/p' "$LIB/league.sh" | grep -q '_lg_voltas" -lt 60' && \
    sed -n '/^league_play()/,/^}/p' "$LIB/league.sh" | grep -q '_lg_fim'; then
-    ok "league.sh: laco das lutas com teto (40 voltas / 5 min)"
+    ok "league.sh: laco das lutas com teto (60 voltas / 5 min)"
 else
     bad "league.sh: laco das lutas pode girar para sempre"
 fi
@@ -2534,6 +2543,11 @@ _MENU_T="<li><a href='/cave/'><img src='/images/icon/cave.png' alt=''/>Caverna <
 _MENU_H="<li><a href='/cave/'><img src='/images/icon/cave.png' alt=''/>Caverna <span class='grey'>(1:02:03)</span></a></li>"
 _MENU_P="<li><a href='/cave/'><img src='/images/icon/cave.png' alt=''/>Caverna<span class='green'> (+)</span></a></li>"
 _MENU_0="<li><a href='/cave/'><img src='/images/icon/cave.png' alt=''/>Caverna</a></li><li><a href='/king/'><img src='/images/icon/king.png' alt=''/>Rei dos Imortais <span class='grey'>(14:32)</span></a></li>"
+# Era do crono.sh (so os testes a usavam): a leitura do menu pelo descanso.
+caverna_ler_menu() {
+    descanso_ler "$1"
+    caverna_aplicar
+}
 _cv() { ( TMP="$_td10/c"; rm -rf "$TMP"; mkdir -p "$TMP"; . "$LIB/crono.sh" > /dev/null 2>&1
           [ -n "$2" ] && echo "$2" > "$TMP/next_caverna"
           printf '%s' "$1" > "$TMP/REST"; caverna_ler_menu "$TMP/REST" ) ; }
@@ -2996,7 +3010,8 @@ _liga45() { # pocao(sim|nao) [lutas] -> "lutas=N alvos=A,B pocao=N POTION=S|N"
               *) : > "$_d" ;;
           esac
       }
-      league_play > "$TMP/saida" 2>&1
+      ativ_marcar() { :; }
+      liga_do_dia > "$TMP/saida" 2>&1
       _alvos=`grep '^/league/fight/' "$TMP/sim_req" | cut -d/ -f4 | tr '\n' ',' | sed 's/,$//'`
       [ -f "$TMP/POTION" ] && _pt=S || _pt=N
       printf 'lutas=%s alvos=%s pocao=%s POTION=%s' "`grep -c '^/league/fight/' "$TMP/sim_req"`" \
@@ -3010,6 +3025,12 @@ check "Liga: pocao sem resposta avisa rede e sai" "lutas=1 alvos=332 pocao=1 POT
 # voltava a cada 30 min o dia inteiro, tomando as missoes do cla).
 check "Liga: 1 luta e todos mais fortes - volta as 00:30" "lutas=0 alvos= pocao=0 POTION=N 0030" \
     "`_liga45 sim 1; [ -s "$_td10/csim1/league_restauro" ] && printf ' 0030'`"
+# Uma visita por dia (regra do dono, 29/11/2026): sobrou luta (sem pocao) e a
+# volta e as 00:30; a rede (pocao sem resposta) nao conta como visita.
+check "Liga: visita feita com luta sobrando - so volta as 00:30" "S" \
+    "`[ -s "$_td10/cnao/league_restauro" ] && printf S || printf N`"
+check "Liga: pocao sem resposta (rede) nao gasta a visita do dia" "N" \
+    "`[ -s "$_td10/crede/league_restauro" ] && printf S || printf N`"
 # Codigo ?r= com 9 digitos: o {1,8} cortava o numero e a luta saia com o codigo errado.
 check "Liga: codigo ?r= do link lido inteiro (sem teto de 8 digitos)" "0" \
     "`grep -c 'r=\[0-9\]{1,8}' "$LIB/league.sh"`"
@@ -3401,8 +3422,7 @@ _r=$(grep -c 'URL/train' "$LIB/altars.sh" "$LIB/clanfight.sh" "$LIB/clandmg.sh" 
 check "nenhum modulo de batalha pede /train direto" 7 "$_r"
 
 # last_atk lido uma vez por volta (duas leituras podiam dar segundos diferentes).
-_r=$(grep -c 'read -r _latk < last_atk' "$LIB/altars.sh" "$LIB/clanfight.sh" "$LIB/clandmg.sh" \
-     "$LIB/clancoliseum.sh" "$LIB/flagfight.sh" | grep -c ':1$')
+_r=$(for _m in altars clanfight clandmg clancoliseum flagfight; do laco_de $_m.sh | grep -c 'read -r _latk < last_atk'; done | grep -c '^1$')
 check "last_atk lido uma vez por volta nos cinco modulos" 5 "$_r"
 rm -rf "$_td16"; unset _td16 _r
 unset -f _full51
@@ -3969,8 +3989,7 @@ check "lista de aliados consultada so no aliado_ler" "0 0 0 0 0 0 0" \
 check "aliado_ler em cada leitura de pagina (sete modulos)" "1 1 1 1 1 1 1" \
     "$(for _m in clanfight clandmg altars clancoliseum flagfight clancommand king; do grep -c '^ *aliado_ler' "$LIB/$_m.sh"; done | tr '\n' ' ' | sed 's/ $//')"
 check "fim do giro: espera nunca zero (sete modulos)" 7 \
-    "$(cat "$LIB/clanfight.sh" "$LIB/clandmg.sh" "$LIB/altars.sh" "$LIB/clancoliseum.sh" \
-           "$LIB/flagfight.sh" "$LIB/clancommand.sh" "$LIB/coliseum.sh" | grep -c '\[ "\$_resta" -gt 0 \] || _resta=1$')"
+    "$(for _m in clanfight clandmg altars clancoliseum flagfight clancommand coliseum; do laco_de $_m.sh; done | grep -c '\[ "\$_resta" -gt 0 \] || _resta=1$')"
 check "alvo cinza calculado uma vez por pagina (sete modulos)" "1 1 1 1 1 1 1" \
     "$(for _m in clanfight clandmg altars clancoliseum flagfight clancommand coliseum; do grep -c 'alvo_grey' "$LIB/$_m.sh"; done | tr '\n' ' ' | sed 's/ $//')"
 
@@ -4180,7 +4199,7 @@ check "Rei: a reconfirmacao rele /king uma vez so" dentro "$_r"
 check "BREAK_LOOP zerado antes da 1a leitura (cinco modulos)" "5" \
     "$(for _m in clanfight clandmg altars clancoliseum flagfight; do sed -n '/^  luta_inicio/,/^  cf_access$/p' "$LIB/$_m.sh" | grep -c '^  : > BREAK_LOOP$'; done | awk '{ s += $1 } END { print s }')"
 check "espera da recarga nunca passa de LA (relogio voltando)" "6" \
-    "`cat "$LIB/clanfight.sh" "$LIB/clandmg.sh" "$LIB/altars.sh" "$LIB/clancoliseum.sh" "$LIB/flagfight.sh" "$LIB/clancommand.sh" | grep -c '\[ "\$_resta" -le "\$LA" \] || _resta=\$LA'`"
+    "`for _m in clanfight clandmg altars clancoliseum flagfight clancommand; do laco_de $_m.sh; done | grep -c '\[ "\$_resta" -le "\$LA" \] || _resta=\$LA'`"
 # Erva depois da cura: link (nonce) da pagina nova.
 _r=`( TMP="$_td20/f83e"; URL=http://jogo; SLS_PACING=0; export TMP URL SLS_PACING; mkdir -p "$TMP"
       . "$LIB/info.sh" > /dev/null 2>&1; . "$LIB/allies.sh" > /dev/null 2>&1; . "$LIB/clanfight.sh" > /dev/null 2>&1
@@ -4382,7 +4401,7 @@ _rec87() {
 check "cura sem conexao (curl 7): tenta de novo, a recarga nao foi gasta" 2 "`_rec87 7`"
 check "cura com tempo esgotado (curl 28): recarga gasta, sem segundo elixir" 1 "`_rec87 28`"
 check "recarga so com o pedido no servidor: 7 modulos de cla e eventos, Rei e Coliseu" "12 2 2" \
-    "`cat "$LIB/clanfight.sh" "$LIB/clandmg.sh" "$LIB/altars.sh" "$LIB/clancoliseum.sh" "$LIB/flagfight.sh" "$LIB/clancommand.sh" | grep -c 'if \[ "\$_saiu" = 1 \]; then'` `grep -c 'pedido_nao_saiu && _saiu=0' "$LIB/king.sh"` `grep -c 'pedido_nao_saiu && _saiu=0' "$LIB/coliseum.sh"`"
+    "`for _m in clanfight clandmg altars clancoliseum flagfight clancommand; do laco_de $_m.sh; done | grep -c 'if \[ "\$_saiu" = 1 \]; then'` `grep -c 'pedido_nao_saiu && _saiu=0' "$LIB/king.sh"` `grep -c 'pedido_nao_saiu && _saiu=0' "$LIB/coliseum.sh"`"
 # Vale: o /train do hpmp sai uma vez so quando o fetch_train_stats acabou de
 # ler um (sem a mana na pagina, o segundo dava a mesma); sem resposta, sai
 # o segundo como antes.
@@ -4635,8 +4654,8 @@ _r=$( TMP="$_td20/lg96b"; export TMP; mkdir -p "$TMP"; . "$LIB/league.sh" > /dev
       date() { case "$1" in +%H:%M:%S) echo 00:10:00 ;; +%s) echo 100000 ;; *) command date "$@" ;; esac; }
       league_volta_0030; cat "$TMP/league_restauro" )
 check "Liga travada as 00:10: volta as 00:30 do mesmo dia" "$(( 100000 + 1200 ))" "$_r"
-check "Liga: sem pocao e mais fortes, anota a volta (uma visita por dia)" 1 \
-    "`sed -n '/^league_play() {/,/^}/p' "$LIB/league.sh" | grep -c '\[ "\$_lg_travada" = 1 \] && league_volta_0030'`"
+check "Liga: a visita do dia anota a volta das 00:30 (uma visita por dia)" 1 \
+    "`sed -n '/^liga_do_dia() {/,/^}/p' "$LIB/league.sh" | grep -c 'league_volta_0030'`"
 # Aliados em conta sem cla: CLD vazio e "sem cla", nao falha (lista atualiza).
 _r=$( TMP="$_td20/al96"; export TMP; mkdir -p "$TMP"; : > "$TMP/CLD"; CLD=""
       . "$LIB/info.sh" > /dev/null 2>&1; . "$LIB/allies.sh" > /dev/null 2>&1; clan_id() { :; }
@@ -5677,8 +5696,10 @@ for _m68 in "altars altars_fight altars" "clanfight clanfight_fight clanfight" \
             "clandmg clandmgfight_fight clandmgfight" "clancoliseum clancoliseum_fight clancoliseum" \
             "flagfight flagfight_fight flagfight"; do
     set -- $_m68
-    sed 's/\[ "\$_latk" -ge "\$LA" \] && \[ "\$_grey" = 0 \]/[ "$_latk" -ne "$LA" ] \&\& [ "$_grey" = 0 ]/' \
-        "$LIB/$1.sh" > "$_td68/antigo_$1.sh"
+    { cat "$LIB/$1.sh"; echo
+      sed -n '/^luta_laco() {/,/^}/p' "$LIB/info.sh" | \
+          sed 's/\[ "\$_latk" -ge "\$LA" \] && \[ "\$_grey" = 0 \]/[ "$_latk" -ne "$LA" ] \&\& [ "$_grey" = 0 ]/'
+    } > "$_td68/antigo_$1.sh"
     _v=`_al68 "$1" "$2" "$3" "$LIB/$1.sh" Amigo`;            _rv=`_res68 "$_v"`
     _a=`_al68 "$1" "$2" "$3" "$_td68/antigo_$1.sh" Amigo`;   _ra=`_res68 "$_a"`
     printf "  [INFO] %s aliado: antigo %s | novo %s\n" "$1" "$_ra" "$_rv"
@@ -5777,6 +5798,16 @@ _td70=`mktemp -d`
 
 # --- descanso_ler x a leitura de antes (o grep do out_gate, o grep do menu da
 # caverna com o relogio_seg_sh e o sessao_estado), pagina a pagina.
+# Era do crono.sh (so este teste a usava): "21:04" ou "1:02:03" -> segundos.
+relogio_seg_sh() {
+    _rs_ifs=$IFS; IFS=:; set -- $1; IFS=$_rs_ifs; unset _rs_ifs
+    _rs_a=${1#0}; _rs_b=${2#0}; _rs_c=${3#0}
+    case $# in
+        2) echo $(( ${_rs_a:-0} * 60 + ${_rs_b:-0} )) ;;
+        3) echo $(( ${_rs_a:-0} * 3600 + ${_rs_b:-0} * 60 + ${_rs_c:-0} )) ;;
+    esac
+    unset _rs_a _rs_b _rs_c
+}
 _ant70() { # ARQUIVO -> "GATE CAVE SESSAO" do jeito da 3.9.110
     if grep -q 'out_gate_confirm' "$1" 2>/dev/null; then _g=1; else _g=0; fi
     _cv=`grep -o -m 1 -E "href='/cave/'>(<img[^>]*>)?[^<()]*<span class='grey'>\\(([0-9]{1,2}:)?[0-9]{1,2}:[0-9]{2}\\)" "$1" 2>/dev/null`
@@ -5845,9 +5876,10 @@ printf "\n=== 71. esquiva nos eventos de cla: vida baixa, sem elixir, 20%% em 15
 # Saida: "esquivas=N curas=N primeira=acao".
 _td71=`mktemp -d`
 _ant71() { # MODULO -> o modulo atual com a esquiva de antes
-    sed -e 's/^    dano_registrar "\$_hp"$/    _caiu=0; [ -s DODGE ] \&\& awk -v ush="$_hp" -v oldhp="$_old_hp" '"'"'BEGIN { exit !(ush < oldhp) }'"'"' \&\& _caiu=1/' \
-        -e 's/^         esquiva_devida "\$_hp" "[^"]*" "\$_full_hp"; then$/         [ "$_caiu" = 1 ]; then/' \
-        "$LIB/$1.sh" > "$_td71/antigo_$1.sh"
+    { sed -e 's/^    dano_registrar "\$_hp"$/    _caiu=0; [ -s DODGE ] \&\& awk -v ush="$_hp" -v oldhp="$_old_hp" '"'"'BEGIN { exit !(ush < oldhp) }'"'"' \&\& _caiu=1/' \
+          "$LIB/$1.sh"
+      echo '_ll_esquiva() { [ "$_caiu" = 1 ]; }'
+    } > "$_td71/antigo_$1.sh"
 }
 #   _es71 FUNCAO SECAO ARQUIVO HP_INICIAL DANO PISO CURA(com|sem)
 _es71() {
@@ -6641,6 +6673,105 @@ _r=$( SLSDIR="$_td136/bot"; LIBDIR="$SLSDIR/lib"; STATUS_DIR="$_td136/status"
 check "painel: aberto apos o pull fica quieto, codigo mais novo depois avisa" "quieto limpo aviso" "$_r"
 rm -rf "$_td136"; unset _td136 _r
 
+printf "\n=== 137. Liga: forca do adversario num awk so, igual a leitura antiga ===\n"
+_td137=`mktemp -d`
+_stat_antigo() { # a leitura ate a 3.9.136
+    index=$1; stat_num=$2; attempts=0
+    while [ "$attempts" -lt 10 ]; do
+        stat=`grep -o -E ': [0-9]+' "$TMP/SRC" | sed -n "$((index + stat_num))s/: //p" | tr -d '()' | tr -d ' '`
+        if [ -n "$stat" ] && [ "$stat" -gt 49 ]; then echo "$stat"; return 0; fi
+        stat_num=$((stat_num + 1)); attempts=$((attempts + 1))
+    done
+    return 1
+}
+_r=$( TMP="$_td137"; . "$LIB/league.sh" > /dev/null 2>&1; _dif=0; _n=0
+      for _pg in \
+          "<b>Lutas: 5</b><br/>Força: 9999<br/>Saúde: 50<br/>Agilidade: 12<br/>Proteção: 70<br/>Força: 26311<br/>Saúde: 7<br/>Agilidade: 40<br/>Proteção: 0050" \
+          "Nivel: 3 Força: 41525 Saúde: 44144 (x): 38492 Proteção: 49 Força: 26311" \
+          "Força: 1 Força: 2 Força: 3" \
+          "sem numero nenhum" \
+          "$(printf 'Força: 10\nSaúde: 60: 70\nAgilidade: 80 Proteção: 90\nForça: 49\nForça: 51')"; do
+          printf '%s\n' "$_pg" > "$TMP/SRC"
+          for _i in 0 4 8 12; do for _k in 1 2 3 4; do
+              _a=`_stat_antigo $_i $_k`; _b=`get_enemy_stat $_i $_k`; _n=$((_n + 1))
+              [ "$_a" = "$_b" ] || { _dif=$((_dif + 1)); printf 'dif[%s %s %s|%s] ' "$_i" "$_k" "$_a" "$_b"; }
+          done; done
+      done
+      printf 'casos=%s dif=%s' "$_n" "$_dif" )
+check "Liga: forca do adversario igual a leitura antiga em todas as posicoes" "casos=80 dif=0" "$_r"
+rm -rf "$_td137"; unset _td137 _r; unset -f _stat_antigo
+
+printf "\n=== 138. Laco de luta unico: os mesmos pedidos das seis copias da 3.9.136 ===\n"
+# Pedido do dono (29/11/2026): um laco so (luta_laco, em info.sh) no lugar da
+# copia de cada modulo, sem mudar a estrategia. Roteiro igual para os seis:
+# relogio simulado (1s por pedido), alvo aliado em 2 de cada 7 paginas, sem
+# golpe em 1 de 9, alvo cinza em 1 de 11, HP caindo 7000 por pagina, cura
+# alternando confirmada e recusada, erva na resposta do elixir; fim aos 70s.
+# Esperado = pedidos das copias antigas (gravados com a 3.9.136, sem o nome
+# do evento): cura, erva, escudo, esquiva, troca, golpe, releitura e recarga.
+_td138=`mktemp -d`
+#   _eq138 MODULO FUNCAO SECAO -> "segundo:caminho" (sem a secao)
+_eq138() {
+    ( TMP="$_td138/c"; rm -rf "$TMP"; mkdir -p "$TMP"; URL=http://jogo; SLS_PACING=0
+      export TMP URL SLS_PACING
+      . "$LIB/info.sh" > /dev/null 2>&1; . "$LIB/allies.sh" > /dev/null 2>&1; . "$LIB/$1.sh" > /dev/null 2>&1
+      _S="$3"
+      echo 1000 > "$TMP/t"; : > "$TMP/req"; echo 100000 > "$TMP/hpv"; echo 0 > "$TMP/n"; echo 0 > "$TMP/cura"
+      echo Amigo > "$TMP/callies.txt"
+      for _f in FULL ccol_full flag_full col_full; do echo 100000 > "$TMP/$_f"; done
+      date() { case "$1" in +%s) cat "$TMP/t" ;; *) command date "$@" ;; esac; }
+      # Como no worker (crono.sh carregado): dano e laco no mesmo relogio.
+      agora_s() { _AGORA=`date +%s`; }
+      sleep() { _s=${1%%[!0-9]*}; read -r _t < "$TMP/t"; echo $(( _t + ${_s:-0} )) > "$TMP/t"; }
+      _pg138() { # T N EXTRA
+          read -r _h < "$TMP/hpv"
+          if [ "$1" -ge 1070 ]; then
+              echo "<img src='/images/icon/level.png'/> <a href='/$_S/?close=reward'>Fim</a>"; return
+          fi
+          case $(( $2 % 7 )) in 2|3) _nm=Amigo ;; *) _nm=Inimigo ;; esac
+          _atk="<a href='/$_S/attack/?r=$1'>a</a>"; [ $(( $2 % 9 )) = 4 ] && _atk=""
+          [ $(( $2 % 11 )) = 6 ] && _atk="$_atk <span class='txt smpl grey'>alvo</span>"
+          echo "<img src='/images/icon/level.png'/> <img src='/images/icon/race/1.png' alt=''/> Minha <span class='nwr'><img src='/images/icon/health.png' alt='hp'/> $_h</span> <img src='/images/icon/race/0.png' alt=''/> $_nm <span class='nwr'><img src='/images/icon/health.png' alt='hp'/>&nbsp;8000</span> $_atk <a href='/$_S/attackrandom/?r=$1'>t</a> <a href='/$_S/dodge/?r=$1'>d</a> <a href='/$_S/heal/?r=$1'>h</a> <a href='/$_S/shield/?r=$1'>s</a> $3"; }
+      run_curl_exec() {
+          read -r _t < "$TMP/t"; echo $(( _t + 1 )) > "$TMP/t"
+          read -r _n < "$TMP/n"; _n=$(( _n + 1 )); echo "$_n" > "$TMP/n"
+          read -r _h < "$TMP/hpv"
+          _p=${1#http://jogo}; _p=${_p%%\?*}
+          echo "$(( _t - 1000 )):${_p#/$_S}" >> "$TMP/req"
+          _extra=""
+          case "$_p" in
+              */heal/|*/shield/|*/grass/)
+                  read -r _c < "$TMP/cura"; _c=$(( _c + 1 )); echo "$_c" > "$TMP/cura"
+                  [ $(( _c % 2 )) = 1 ] && _h=75000
+                  case "$_p" in */heal/) _extra="<a href='/$_S/grass/?r=$_t'>erva</a>" ;; esac ;;
+              *) _h=$(( _h - 7000 )); [ "$_h" -lt 15000 ] && _h=15000 ;;
+          esac
+          echo "$_h" > "$TMP/hpv"
+          _pg138 "$_t" "$_n" "$_extra"; }
+      fetch_page() { run_curl_exec "http://jogo$1" > "${2:-$TMP/SRC}"; }
+      for _f in src.html SRC ccol_src ccmd_src flag_src col_src; do _pg138 1000 0 > "$TMP/$_f"; done
+      cd "$TMP" && "$2" > /dev/null 2>&1
+      tr '\n' ' ' < "$TMP/req" | sed 's/ $//' )
+}
+_g138='1:/attack/ 6:/attack/ 10:/attackrandom/ 14:/attackrandom/ 15: 19:/attack/ 20: 24:/attack/ 25:/heal/ 28:/attackrandom/ 32:/attackrandom/ 37:/attack/ 42:/attack/ 43:/dodge/ 47:/attack/ 52:/attack/ 56:/attackrandom/ 57: 61:/attack/ 66:/attack/ 71:/attack/ 72:'
+_e138='1:/attack/ 6:/attack/ 10:/attackrandom/ 14:/attackrandom/ 15: 19:/attack/ 20: 24:/attack/ 25:/heal/ 26:/grass/ 28:/attackrandom/ 33:/attack/ 38:/attack/ 39: 41:/dodge/ 43:/attack/ 47:/attackrandom/ 48: 52:/attack/ 57:/attack/ 62:/attack/ 67:/attack/ 68: 71:/attackrandom/ 72:'
+check "laco unico: altares, mesmos pedidos da copia antiga" "$_g138" "`_eq138 altars altars_fight altars`"
+check "laco unico: coliseu do cla, mesmos pedidos da copia antiga" "$_g138" "`_eq138 clancoliseum clancoliseum_fight clancoliseum`"
+check "laco unico: torneio de equipe, mesmos pedidos da copia antiga" \
+    "`printf '%s' "$_g138" | sed 's/:\( \|$\)/:\/\1/g'`" "`_eq138 clancommand clancommand_fight clancommand`"
+check "laco unico: masmorra, mesmos pedidos da copia antiga (elixir + erva)" "$_e138" "`_eq138 clandmg clandmgfight_fight clandmgfight`"
+check "laco unico: torneio dos clas, mesmos pedidos da copia antiga (elixir + erva)" "$_e138" "`_eq138 clanfight clanfight_fight clanfight`"
+check "laco unico: bandeiras, mesmos pedidos da copia antiga (escudo, esquiva com HP caindo)" \
+    '1:/attack/ 2:/dodge/ 5:/attackrandom/ 9:/attackrandom/ 10: 14:/attack/ 15: 19:/attack/ 20:/shield/ 23:/attackrandom/ 24:/dodge/ 28:/attack/ 33:/attack/ 34: 38:/attack/ 43:/attack/ 47:/dodge/ 48:/attack/ 53:/attack/ 58:/attack/ 63:/attack/ 68:/attack/ 69:/dodge/ 72:/attackrandom/ 73:' \
+    "`_eq138 flagfight flagfight_fight flagfight`"
+# Nenhuma copia sobrou e nenhum "date" por volta de luta.
+check "laco unico: os seis modulos chamam o luta_laco" 6 \
+    "`grep -l '^ *luta_laco$' "$LIB"/altars.sh "$LIB"/clancoliseum.sh "$LIB"/clancommand.sh "$LIB"/clandmg.sh "$LIB"/clanfight.sh "$LIB"/flagfight.sh | wc -l | tr -d ' '`"
+check "laco unico: nenhum 'while _atk0=\$(date' sobrou nos modulos" 0 \
+    "`cat "$LIB"/*.sh | grep -c 'while _atk0=\$(date'`"
+rm -rf "$_td138"; unset _td138 _g138 _e138; unset -f _eq138
+
+rm -f "$_LACO"
 printf "\n=== RESUMO ===\n"
 printf "  PASS=%s  FALHA=%s\n" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
