@@ -3675,7 +3675,8 @@ _r=$( TMP="$_td20/hm"; URL=http://jogo; export TMP URL; mkdir -p "$TMP"; : > "$T
 check "Vale: hpmp -fix sem /train com os maximos ja lidos" 0 "$_r"
 check "Vale: um arena_fullmana so, antes da hora cheia" 1 "$(grep -c '^ *arena_fullmana$' "$LIB/undying.sh")"
 
-check "fim da luta: 'Vitoria!' sem depender do byte do acento" 1 "$(grep -c 'Vit\[^ <\]{1,8}ria!' "$LIB/info.sh")"
+# Duas: o luta_acabou e o luta_resultado (3.9.139) leem o mesmo fim.
+check "fim da luta: 'Vitoria!' sem depender do byte do acento" 2 "$(grep -c 'Vit\[^ <\]{1,8}ria!' "$LIB/info.sh")"
 
 # Arena: sem ataque nao abre a mochila; energy arena sem nonce para.
 _r=$( TMP="$_td20/ar"; export TMP; mkdir -p "$TMP"; . "$LIB/arena.sh" > /dev/null 2>&1
@@ -4117,20 +4118,20 @@ printf '%s\n' "https://jogo 22:25" "King of the Immortals will be started..." "E
 printf '%s\n' "https://jogo 16:25" "King of the Immortals will be started..." "Em batalha - HP: 50" > "$_td20/bt/BR_Bia/sls.log"
 _r=`SLS_HOME="$_td20/bt" sh "$ROOT/status.sh" -batalhas | sed 's/  */ /g'`
 check "batalhas.sh: ultima batalha de cada evento, por conta" "== Rei
- Ana 22:25 1 acoes HPmin 800 trocas 0 fogo 0 assassinado por Zé (log da batalha)
- Bia 16:25 1 acoes HPmin 50 trocas 0 fogo 0 em andamento (ou sem fim no log)
+ Ana 22:25 1 acoes HPmin 800 trocas 0 fogo 0 cura 0 esq 0 assassinado por Zé (log da batalha)
+ Bia 16:25 1 acoes HPmin 50 trocas 0 fogo 0 cura 0 esq 0 em andamento (ou sem fim no log)
 
 == Vale
- Ana 21:55 1 acoes HPmin - trocas 0 fogo 0 - >> 1 golpes (hit 1, mana 0), erva 1, pedra 0; primeiro golpe 22:00:04, ultimo 0s depois" "$_r"
+ Ana 21:55 1 acoes HPmin - trocas 0 fogo 0 cura 0 esq 0 - >> 1 golpes (hit 1, mana 0), erva 1, pedra 0; primeiro golpe 22:00:04, ultimo 0s depois" "$_r"
 check "batalhas.sh: filtro por evento e por conta" "== Rei
- Bia 16:25 1 acoes HPmin 50 trocas 0 fogo 0 em andamento (ou sem fim no log)" \
+ Bia 16:25 1 acoes HPmin 50 trocas 0 fogo 0 cura 0 esq 0 em andamento (ou sem fim no log)" \
     "`SLS_HOME="$_td20/bt" sh "$ROOT/status.sh" -batalhas Rei Bia | sed 's/  */ /g'`"
 # Conta russa entra no resumo (antes so BR_*), com a sigla como no painel; sem
 # batalha nenhuma, um aviso em vez de tela vazia.
 mkdir -p "$_td20/bt/RU_Ivan" "$_td20/bt0/BR_Ana"
 printf '%s\n' "https://jogo 22:25" "King of the Immortals will be started..." "Em batalha - HP: 700" "King ok" > "$_td20/bt/RU_Ivan/sls.log"
 check "batalhas.sh: conta RU com a sigla; sem batalha, aviso" "== Rei
- [RU] Ivan 22:25 1 acoes HPmin 700 trocas 0 fogo 0 -|Nenhuma batalha nos logs das contas ainda." \
+ [RU] Ivan 22:25 1 acoes HPmin 700 trocas 0 fogo 0 cura 0 esq 0 -|Nenhuma batalha nos logs das contas ainda." \
     "`SLS_HOME="$_td20/bt" sh "$ROOT/status.sh" -batalhas Rei Ivan | sed 's/  */ /g'`|`SLS_HOME="$_td20/bt0" sh "$ROOT/status.sh" -batalhas`"
 
 # ---- 3.9.83: defeitos das batalhas (revisao de 12/10), sem mudar estrategia
@@ -4499,10 +4500,10 @@ printf '%s\n' "https://jogo 11:25" "Torneio de equipe: lider sem inscrever - agu
     "https://jogo 11:45" "Coliseum" "  Entering..." "Em batalha - HP: 700" "The battle is over!" \
     > "$_td20/bt87/BR_Ana/sls.log"
 check "batalhas.sh: evento sem 'ok' fecha e o Coliseu seguinte aparece" "== Coliseu
- Ana 11:45 1 acoes HPmin 700 trocas 0 fogo 0 -
+ Ana 11:45 1 acoes HPmin 700 trocas 0 fogo 0 cura 0 esq 0 -
 
 == Equipe
- Ana 11:25 0 acoes HPmin - trocas 0 fogo 0 nenhuma luta na pagina" \
+ Ana 11:25 0 acoes HPmin - trocas 0 fogo 0 cura 0 esq 0 nenhuma luta na pagina" \
     "`SLS_HOME="$_td20/bt87" sh "$ROOT/status.sh" -batalhas | sed 's/  */ /g'`"
 _r=`( . "$LIB/allies.sh" > /dev/null 2>&1; _aliado=1; _al_fogo_ate=0; _al_seguidas=0; ALIADO_TROCAS_MAX=3
       troca_aliado 100 )`
@@ -6827,7 +6828,7 @@ mkdir -p "$_td139/bt/BR_Ana Maria"
 printf '%s\n' "https://jogo 12:25" "King of the Immortals will be started..." "Em batalha - HP: 900" "King ok" \
     > "$_td139/bt/BR_Ana Maria/sls.log"
 check "batalhas.sh: conta com espaco no nome entra no resumo" "== Rei
- Ana Maria 12:25 1 acoes HPmin 900 trocas 0 fogo 0 -" \
+ Ana Maria 12:25 1 acoes HPmin 900 trocas 0 fogo 0 cura 0 esq 0 -" \
     "`SLS_HOME="$_td139/bt" sh "$ROOT/status.sh" -batalhas | sed 's/  */ /g'`"
 # Torneio de Equipe sem nada na pagina: a janela inteira pula com um pedido.
 _r=$( TMP="$_td139/cc"; URL=http://jogo; export TMP URL; mkdir -p "$TMP"; : > "$TMP/req"
@@ -6840,6 +6841,60 @@ _r=$( TMP="$_td139/cc"; URL=http://jogo; export TMP URL; mkdir -p "$TMP"; : > "$
       printf ' %s' "`wc -l < "$TMP/req" | tr -d ' '`" )
 check "torneio: sem nada na pagina, o resto da janela nao pede de novo; janela vencida pede" "1 2" "$_r"
 rm -rf "$_td139"; unset _td139 _I139; unset -f _lutas139 _hp139
+
+# 3.9.139: o log da luta diz a acao de cada leitura e o resultado do evento
+# (relatorio do Altar de 30/11/2026), sem requisicao nova.
+_td139=`mktemp -d`
+_r=$( TMP="$_td139"; export TMP; . "$LIB/info.sh" > /dev/null 2>&1
+      for _u in /altars/heal/?r=1 /altars/dodge/?r=1 /king/grass/?r=1 /king/stone/?r=1 \
+                /flagfight/shield/?r=1 /king/unrip/?r=1 /king/kingatk/?r=1 /altars/attackrandom/?r=1 \
+                /coliseum/atkrnd/?r=1 /altars/attack/?r=1 /coliseum/atk/?r=1 /undying/hit/?r=1 /altars; do
+          printf %s "$_u" > "$TMP/.ult_req"; luta_acao; printf '%s,' "$LUTA_ACAO"
+      done )
+check "luta_acao: rotulo pela ultima requisicao" \
+    " [cura], [esquiva], [erva], [pedra], [escudo], [ressurreicao], [golpe no rei], [troca de alvo], [troca de alvo], [golpe], [golpe], [golpe], [leitura]," "$_r"
+# Paineis no formato do jogo (Altar e Torneio dos Clas), nomes inventados.
+printf '%s\n' "<div class='head'><img src='/images/icon/health.png' alt='hp'/> <span class='white'>100</span></div>" \
+    "<div class='block_light center'><h2 class='dgreen mb10'><img src='/images/icon/2hit.png' alt=''/> A batalha acabou! <img src='/images/icon/2hit.png' alt=''/></h2>" \
+    "<div class='mb10'>Clã ficou em <img src='/images/icon/crys/2.png' alt=''/> <b>2</b> lugar!</div><div class='mb10 green'>O altar capturado!</div>" \
+    "<div class='mb5'><span class='blue'>Troféu:</span> <img src='/images/icon/gold.png' alt=''/> 1000 ao tesouro do clã</div>" \
+    "<img src='/images/icon/silver.png' alt=''/> 3150 prata&nbsp; <img src='/images/icon/exp.png' alt=''/> 290037 experiência</div>" \
+    "<div class='mini-line'></div><div class='center'><div class='block_zero'>Seu dano: <img src='/images/icon/2hit.png' alt=''/> <b>3550</b>" \
+    "<div class='mb5'></div>Dano do Clã: <img src='/images/icon/2hit.png' alt=''/> <b>21892</b></div>" \
+    "<script type=\"text/javascript\">function ratingShowAll(n) {}</script><div class='mini-line'></div>" \
+    "<div class='block_zero'>1. <a href='/user/1/'>Fulano</a> <b>365</b></div>" \
+    "<a href='/altars/?close=reward'>De volta à batalha</a>" > "$_td139/altar.html"
+printf '%s\n' "<div class='center'><div class='block_light'><h1 class='dgreen bold'> Luta acabou! </h1>" \
+    "<span class='blue'>Sua recompensa:</span> <img src='/images/icon/exp.png' alt=''/> <span class='bold'>2979</span> experiência</div>" \
+    "<span class='yellow'>Clã recebeu <span class='bold'>3</span> estrelas!</span></div><div class='mini-line'></div>" \
+    "<div class='block_zero'><span class='blue'>Os melhores clãs:</span> 1 lugar <a href='/clan/1'>Cla Um</a> - +12 estrelas<br/>2 lugar <a href='/clan/2'>Cla Dois</a> - +9 estrelas<br/>3 lugar <a href='/clan/3'>Cla Tres</a> - +6 estrelas</div>" \
+    "<a class='btn' href='/clanfight/?close=reward'>Torneio dos Clãs</a>" > "$_td139/torneio.html"
+printf '%s\n' "<h2>Altar</h2><a href='/altars/attack/?r=1'>Atacar</a><a href='/altars/dodge/?r=1'>x</a>" > "$_td139/luta.html"
+_r=$( TMP="$_td139"; export TMP; . "$LIB/info.sh" > /dev/null 2>&1
+      luta_resultado "$_td139/altar.html"; luta_resultado "$_td139/torneio.html"; luta_resultado "$_td139/luta.html"; echo fim )
+check "luta_resultado: colocacao, trofeu e dano numa linha; ranking longo fica de fora; pagina de luta nao imprime" \
+    "Resultado: A batalha acabou! Clã ficou em 2 lugar! O altar capturado! Troféu: 1000 ao tesouro do clã 3150 prata 290037 experiência | Seu dano: 3550 Dano do Clã: 21892
+Resultado: Luta acabou! Sua recompensa: 2979 experiência Clã recebeu 3 estrelas!
+fim" "$_r"
+# O fim declarado pelo jogo grava o resultado com a pagina em maos: nenhuma requisicao.
+_r=$( TMP="$_td139"; URL=http://jogo; export TMP URL; . "$LIB/info.sh" > /dev/null 2>&1; : > "$TMP/req"
+      run_curl_exec() { echo "$1" >> "$TMP/req"; }; run_curl() { echo "$1" >> "$TMP/req"; }
+      fetch_page() { echo "$1" >> "$TMP/req"; }
+      luta_acabou "$_td139/altar.html" altars > "$TMP/saida" 2>&1; _rc=$?
+      printf '%s %s %s' "$_rc" "`wc -l < "$TMP/req" | tr -d ' '`" "`grep -c '^Resultado: A batalha acabou!' "$TMP/saida"`" )
+check "luta_acabou no painel do fim: sai, sem requisicao, com a linha Resultado" "0 0 1" "$_r"
+# Painel de batalhas: curas, esquivas e o resultado.
+mkdir -p "$_td139/bt/BR_Ana"
+printf '%s\n' "https://jogo 20:54" "Altars will be started..." "Em batalha - HP: 900 [leitura]" "Em batalha - HP: 300 [golpe]" \
+    "Em batalha - HP: 900 [cura]" "Em batalha - HP: 400 [esquiva]" "Resultado: A batalha acabou! Clã ficou em 2 lugar!" \
+    "Battle over! (o jogo declarou o fim da batalha)" "Altars ok" > "$_td139/bt/BR_Ana/sls.log"
+check "batalhas.sh: conta curas e esquivas e mostra o resultado" "== Altares
+ Ana 20:54 4 acoes HPmin 300 trocas 0 fogo 0 cura 1 esq 1 o jogo declarou o fim da batalha >> A batalha acabou! Clã ficou em 2 lugar!" \
+    "`SLS_HOME="$_td139/bt" sh "$ROOT/status.sh" -batalhas | sed 's/  */ /g'`"
+# Toda linha "Em batalha" dos eventos leva o rotulo.
+check "os nove eventos com luta rotulam a linha Em batalha" "9 9" \
+    "`grep -c 'Em batalha' "$LIB"/altars.sh "$LIB"/clancoliseum.sh "$LIB"/clancommand.sh "$LIB"/clandmg.sh "$LIB"/clanfight.sh "$LIB"/coliseum.sh "$LIB"/flagfight.sh "$LIB"/king.sh "$LIB"/undying.sh | awk -F: '{s+=$2} END {print s}'` `cat "$LIB"/altars.sh "$LIB"/clancoliseum.sh "$LIB"/clancommand.sh "$LIB"/clandmg.sh "$LIB"/clanfight.sh "$LIB"/coliseum.sh "$LIB"/flagfight.sh "$LIB"/king.sh "$LIB"/undying.sh | grep -c 'luta_acao; printf \"Em batalha'`"
+rm -rf "$_td139"; unset _td139
 
 rm -f "$_LACO"
 printf "\n=== RESUMO ===\n"

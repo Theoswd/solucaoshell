@@ -1,7 +1,7 @@
 #!/bin/sh
 
 # Versao global: o messages_info a imprime.
-versionNum="3.9.138"
+versionNum="3.9.139"
 # Aguarda o ultimo job em background ($! direto: PID pode ter 7+ digitos).
 # O argumento (segundos) e ignorado: quem corta e o --max-time do curl.
 time_exit() {
@@ -1291,6 +1291,46 @@ luta_pode_reconectar() {
     return $_lpr_rc
 }
 
+# O que gerou a pagina lida, para a linha "Em batalha": a ultima requisicao
+# que saiu de verdade ($TMP/.ult_req). Sem requisicao e sem subshell; o
+# rotulo fica em LUTA_ACAO (" [cura]", " [golpe]", ...).
+luta_acao() {
+    _la_u=; { read -r _la_u < "$TMP/.ult_req"; } 2>/dev/null
+    case "$_la_u" in
+        */heal/*)    LUTA_ACAO=" [cura]" ;;
+        */dodge/*)   LUTA_ACAO=" [esquiva]" ;;
+        */grass/*)   LUTA_ACAO=" [erva]" ;;
+        */stone/*)   LUTA_ACAO=" [pedra]" ;;
+        */shield/*)  LUTA_ACAO=" [escudo]" ;;
+        */unrip/*)   LUTA_ACAO=" [ressurreicao]" ;;
+        */kingatk/*) LUTA_ACAO=" [golpe no rei]" ;;
+        # attackrandom / atkrnd: a troca de alvo (antes do golpe comum).
+        */at*k[a-z][a-z][a-z]*/*) LUTA_ACAO=" [troca de alvo]" ;;
+        */at*k/*|*/hit/*|*/mana/*) LUTA_ACAO=" [golpe]" ;;
+        *)           LUTA_ACAO=" [leitura]" ;;
+    esac
+    unset _la_u
+}
+
+# Painel de resultado do evento (colocacao, recompensa, dano) numa linha
+# "Resultado: ...", da pagina que ja esta em maos: nenhuma requisicao.
+# Pagina do jogo: titulo <h1>/<h2> "... acabou!", o resumo ate o primeiro
+# mini-line e, se curto, o bloco seguinte ("Seu dano ... Dano do Cla ...").
+luta_resultado() {
+    grep -q -E '[?]close=reward|Batalha finalizada!|Vit[^ <]{1,8}ria!|Luta acabou!' "$1" 2>/dev/null || return 0
+    tr '\r\n' '  ' < "$1" | awk '{
+        i = match($0, /<[hH][12][ >]/); if (!i) exit
+        n = split(substr($0, i), p, /<div[^>]*mini-line[^>]*>/)
+        t = p[1]; d = (n > 1 ? p[2] : ""); sub(/<script.*/, "", d)
+        gsub(/<[^>]*>|&nbsp;/, " ", t); gsub(/<[^>]*>|&nbsp;/, " ", d)
+        gsub(/[ \t]+/, " ", t); gsub(/[ \t]+/, " ", d)
+        sub(/^ /, "", t); sub(/ $/, "", t); sub(/^ /, "", d); sub(/ $/, "", d)
+        if (t == "") exit
+        if (d != "" && length(d) <= 100) t = t " | " d
+        print "Resultado: " substr(t, 1, 300)
+    }'
+}
+
 # A luta acabou?  luta_acabou ARQUIVO SECAO
 #   0 = pode sair (motivo em LUTA_MOTIVO)     1 = continua lutando
 #
@@ -1314,6 +1354,7 @@ luta_acabou() {
             ;;
         fim)
             LUTA_MOTIVO="o jogo declarou o fim da batalha"
+            luta_resultado "$1"
             batalha_limpar
             unset _lz_e; return 0
             ;;
@@ -1345,6 +1386,7 @@ luta_acabou() {
             if [ "${_lt_lutou:-0}" = 1 ] && \
                grep -q -E 'Batalha finalizada!|Vit[^ <]{1,8}ria!|Luta acabou!' "$1" 2>/dev/null; then
                 LUTA_MOTIVO="o jogo declarou o fim da batalha"
+                luta_resultado "$1"
                 batalha_limpar
                 unset _lz_e; return 0
             fi

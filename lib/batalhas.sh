@@ -29,15 +29,15 @@ for _d in "$BASE"/BR_* "$BASE"/RU_*; do
     cat "$_d/sls.log.1" "$_d/sls.log" 2>/dev/null | awk -v conta="$_c" -v filtro="$FILTRO_EV" '
         function inicio(ev) {
             if (v) fecha("sem fim no log")
-            v = 1; e = ev; n = 0; tr = 0; fa = 0; hmin = ""; motivo = ""; extra = ""
+            v = 1; e = ev; n = 0; tr = 0; fa = 0; cu = 0; es = 0; hmin = ""; motivo = ""; extra = ""
             h0 = hora
         }
         function fecha(m) {
             if (!v) return
             if (m != "") motivo = m
             if (motivo == "") motivo = "-"
-            linha[e] = sprintf("%-5s %4d acoes  HPmin %-6s trocas %-2d fogo %-2d %s%s",
-                               (h0 == "" ? "--:--" : h0), n, (hmin == "" ? "-" : hmin), tr, fa, motivo, extra)
+            linha[e] = sprintf("%-5s %4d acoes  HPmin %-6s trocas %-2d fogo %-2d cura %-2d esq %-2d %s%s",
+                               (h0 == "" ? "--:--" : h0), n, (hmin == "" ? "-" : hmin), tr, fa, cu, es, motivo, extra)
             v = 0
         }
         # Hora: a linha do relogio da volta ("https://... 21:55").
@@ -55,6 +55,8 @@ for _d in "$BASE"/BR_* "$BASE"/RU_*; do
         !v { next }
         /Em batalha/ {
             n++
+            # Rotulo da acao (luta_acao, em info.sh, 3.9.139).
+            if (index($0, "[cura]")) cu++; else if (index($0, "[esquiva]")) es++
             if (match($0, /HP: [0-9]+/)) {
                 x = substr($0, RSTART + 4, RLENGTH - 4) + 0
                 if (hmin == "" || x < hmin) hmin = x
@@ -64,6 +66,8 @@ for _d in "$BASE"/BR_* "$BASE"/RU_*; do
         /trocando de alvo/ { tr++; next }
         /fogo amigo/       { fa++; next }
         /^Vale: /          { extra = "  >> " substr($0, 7); next }
+        # Painel do jogo no fim (luta_resultado, em info.sh).
+        /^Resultado: /     { extra = extra "  >> " substr($0, 12); next }
         /Battle (is )?over|Undying: luta encerrada/ {
             m = $0; sub(/^[^(]*\(/, "", m); sub(/\)\.?$/, "", m); motivo = m; next
         }
