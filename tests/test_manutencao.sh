@@ -6896,6 +6896,46 @@ check "os nove eventos com luta rotulam a linha Em batalha" "9 9" \
     "`grep -c 'Em batalha' "$LIB"/altars.sh "$LIB"/clancoliseum.sh "$LIB"/clancommand.sh "$LIB"/clandmg.sh "$LIB"/clanfight.sh "$LIB"/coliseum.sh "$LIB"/flagfight.sh "$LIB"/king.sh "$LIB"/undying.sh | awk -F: '{s+=$2} END {print s}'` `cat "$LIB"/altars.sh "$LIB"/clancoliseum.sh "$LIB"/clancommand.sh "$LIB"/clandmg.sh "$LIB"/clanfight.sh "$LIB"/coliseum.sh "$LIB"/flagfight.sh "$LIB"/king.sh "$LIB"/undying.sh | grep -c 'luta_acao; printf \"Em batalha'`"
 rm -rf "$_td139"; unset _td139
 
+# 3.9.140: verificacao de 01/12/2026 dos logs com rotulo. Rei sem titulo no
+# painel, Vale russo ("Победа!"), pagina guardada no fim sem texto conhecido
+# e o rotulo [cura+erva] do Torneio. Nada disso faz requisicao.
+_td140=`mktemp -d`
+_fim140() { # _fim140 SECAO PAGINA -> "rc requisicoes" + saida
+    ( TMP="$_td140/$1"; URL=http://jogo; export TMP URL; mkdir -p "$TMP"; : > "$TMP/req"
+      . "$LIB/info.sh" > /dev/null 2>&1
+      run_curl_exec() { echo "$1" >> "$TMP/req"; }; run_curl() { echo "$1" >> "$TMP/req"; }
+      fetch_page() { echo "$1" >> "$TMP/req"; }
+      _lt_lutou=1; _lt_fora_desde=$(( `date +%s` - 300 ))
+      luta_acabou "$2" "$1" > "$TMP/saida" 2>&1; _rc=$?
+      printf '%s %s|%s|%s' "$_rc" "`wc -l < "$TMP/req" | tr -d ' '`" "$LUTA_MOTIVO" "`grep '^Resultado: ' "$TMP/saida"`" )
+}
+printf '%s\n' "<img src='/images/icon/level.png' alt=''/><div class='center'><div class='block_light'>" \
+    "<img src='/images/icon/2hit.png' alt=''/> <span class='bold'>Batalha finalizada!</span> <br/>" \
+    "<span class='dgreen'>Titãs celebrar a vitória!</span><div class='separ'></div>Você matou <span class='bold'>4</span> titãs <br/>" \
+    "<span class='blue'>Troféu:</span> <img src='/images/icon/silver.png' alt=''/> 5050 prata <img src='/images/icon/exp.png' alt='exp'/> 917 experiência<br/></div>" \
+    "<div class='mini-line'></div><div class='block_zero'><img src='/images/town/hd/king.jpg' alt=''/></div><div class='dot-line'></div>" \
+    "<div class='block_zero'><span class='blue'>Cada um por si!!!</span></div>" > "$_td140/rei.html"
+check "Rei: painel sem titulo vira a linha Resultado, sem requisicao" \
+    "0 0|o jogo declarou o fim da batalha|Resultado: Batalha finalizada! Titãs celebrar a vitória! Você matou 4 titãs Troféu: 5050 prata 917 experiência" \
+    "`_fim140 king "$_td140/rei.html"`"
+printf '%s\n' "<img src='/images/icon/level.png' alt=''/><div class='mini-line'></div><div class='block_light'>" \
+    "<h2 class='dgreen'><img src='/images/icon/2hit.png' alt=''/> Победа! <img src='/images/icon/2hit.png' alt=''/></h2> <div class='separ'></div>" \
+    "<span class='blue'>Награда:</span> <img src='/images/icon/gold.png' alt=''/> 1 золота <img src='/images/icon/silver.png' alt=''/> 500 серебра</div>" \
+    "<div class='mini-line'></div><div class='block_zero'>Правила</div>" > "$_td140/vale_ru.html"
+check "Vale russo: 'Победа!' encerra na hora, com Resultado e sem requisicao" \
+    "0 0|o jogo declarou o fim da batalha|Resultado: Победа! Награда: 1 золота 500 серебра" \
+    "`_fim140 undying "$_td140/vale_ru.html"`"
+printf '%s\n' "<img src='/images/icon/level.png' alt=''/><div class='block_zero'>Texto que o bot ainda nao conhece</div>" > "$_td140/col.html"
+check "fim sem texto conhecido: espera os 15s de sempre e guarda a pagina" \
+    "0 0|sem botao de luta e sem ressurreicao por 15s: a luta acabou para a conta||sim" \
+    "`_fim140 coliseum "$_td140/col.html"`|`cmp -s "$_td140/col.html" "$_td140/coliseum/fim_sem_texto_coliseum.html" && echo sim`"
+_r=$( TMP="$_td140"; export TMP; . "$LIB/info.sh" > /dev/null 2>&1
+      printf %s /clanfight/grass/?r=1 > "$TMP/.ult_req"
+      LUTA_ELIXIR=1; luta_acao; printf '%s,' "$LUTA_ACAO"; luta_acao; printf '%s,' "$LUTA_ACAO" )
+check "Torneio: elixir e erva na mesma acao viram [cura+erva]; erva sozinha, [erva]" " [cura+erva], [erva]," "$_r"
+check "luta_laco marca o elixir que saiu (LUTA_ELIXIR) so no ramo da erva" 1 "$(grep -c 'LUTA_ELIXIR=1' "$LIB/info.sh")"
+rm -rf "$_td140"; unset _td140; unset -f _fim140
+
 rm -f "$_LACO"
 printf "\n=== RESUMO ===\n"
 printf "  PASS=%s  FALHA=%s\n" "$PASS" "$FAIL"
