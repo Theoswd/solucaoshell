@@ -141,7 +141,7 @@ clancommand_fight() {
       # A pagina respondeu com a luta: sessao confirmada.
       _reconf=0
       sessao_marcar
-      printf "Em batalha clancommand - HP: %s\n" "$_hpat"
+      luta_acao; printf "Em batalha clancommand - HP: %s%s\n" "$_hpat" "$LUTA_ACAO"
       # Morto com botao ainda na tela (ver luta_hp, em info.sh).
       if luta_hp "$_hpat"; then
         if ressuscitar clancommand "$src_ram"; then

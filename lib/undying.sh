@@ -35,7 +35,7 @@ undying_fight() {
       # O Vale nao le HP (sem luta_hp): marca aqui que a conta lutou, para o
       # fim sem botao valer em 15s e nao 90s (LUTA_FORA_LUTOU, em info.sh).
       _lt_lutou=1
-      printf "Em batalha undying\n"
+      luta_acao; printf "Em batalha undying%s\n" "$LUTA_ACAO"
       # A primeira pagina da luta fica guardada: e a prova dos botoes que o
       # Vale oferece (golpes, erva, pedra), para conferir depois.
       [ "$_vl_pg" = 1 ] || { cp "$TMP/SRC" "$TMP/vale_luta.html" 2>/dev/null; _vl_pg=1; }

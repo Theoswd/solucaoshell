@@ -29,7 +29,7 @@ flagfight_fight() {
       # A pagina respondeu com a luta: sessao confirmada.
       _reconf=0
       sessao_marcar
-      printf "Em batalha flagfight - HP: %s\n" "$_hp"
+      luta_acao; printf "Em batalha flagfight - HP: %s%s\n" "$_hp" "$LUTA_ACAO"
       # Morto com a luta ainda na tela (ver luta_hp, em info.sh).
       if luta_hp "$_hp"; then
         # Antes de encerrar, tenta voltar: com unrip na pagina, ressuscitar()

@@ -72,7 +72,7 @@ king_fight() {
       _reconf=0
       sessao_marcar
       fase_ler
-      printf "Em batalha - HP: %s\n" "$_hpat"
+      luta_acao; printf "Em batalha - HP: %s%s\n" "$_hpat" "$LUTA_ACAO"
 
       # Morto com botao na tela (luta_hp, em info.sh): o Rei mantem os botoes
       # depois da morte. Tenta ressuscitar uma vez; sem isso, encerra.
