@@ -1,7 +1,7 @@
 #!/bin/sh
 
 # Versao global: o messages_info a imprime.
-versionNum="3.9.139"
+versionNum="3.9.140"
 # Aguarda o ultimo job em background ($! direto: PID pode ter 7+ digitos).
 # O argumento (segundos) e ignorado: quem corta e o --max-time do curl.
 time_exit() {
@@ -857,6 +857,8 @@ luta_laco() {
             ) </dev/null > /dev/null 2>&1 &
             time_exit 17; pedido_nao_saiu || _saiu=1
             CURA_RC=$TE_RC
+            # Para o rotulo [cura+erva] (luta_acao): o elixir saiu.
+            [ "$_saiu" = 1 ] && LUTA_ELIXIR=1
             sleep 0.3s
             erva_gratis "$LL_ERVA" "$LL_PG" > GRASS
           fi
@@ -1299,7 +1301,8 @@ luta_acao() {
     case "$_la_u" in
         */heal/*)    LUTA_ACAO=" [cura]" ;;
         */dodge/*)   LUTA_ACAO=" [esquiva]" ;;
-        */grass/*)   LUTA_ACAO=" [erva]" ;;
+        # Torneio e Duelo: elixir e erva saem juntos (luta_laco, LL_CURA=erva).
+        */grass/*)   LUTA_ACAO=" [erva]"; [ "$LUTA_ELIXIR" = 1 ] && LUTA_ACAO=" [cura+erva]" ;;
         */stone/*)   LUTA_ACAO=" [pedra]" ;;
         */shield/*)  LUTA_ACAO=" [escudo]" ;;
         */unrip/*)   LUTA_ACAO=" [ressurreicao]" ;;
@@ -1309,7 +1312,7 @@ luta_acao() {
         */at*k/*|*/hit/*|*/mana/*) LUTA_ACAO=" [golpe]" ;;
         *)           LUTA_ACAO=" [leitura]" ;;
     esac
-    unset _la_u
+    unset _la_u LUTA_ELIXIR
 }
 
 # Painel de resultado do evento (colocacao, recompensa, dano) numa linha
@@ -1317,16 +1320,17 @@ luta_acao() {
 # Pagina do jogo: titulo <h1>/<h2> "... acabou!", o resumo ate o primeiro
 # mini-line e, se curto, o bloco seguinte ("Seu dano ... Dano do Cla ...").
 luta_resultado() {
-    grep -q -E '[?]close=reward|Batalha finalizada!|Vit[^ <]{1,8}ria!|Luta acabou!' "$1" 2>/dev/null || return 0
+    grep -q -E '[?]close=reward|Batalha finalizada!|Vit[^ <]{1,8}ria!|Luta acabou!|Победа!' "$1" 2>/dev/null || return 0
     tr '\r\n' '  ' < "$1" | awk '{
-        i = match($0, /<[hH][12][ >]/); if (!i) exit
+        # O Rei nao tem titulo: o painel e o primeiro block_light.
+        i = match($0, /<[hH][12][ >]/); if (!i) i = match($0, /<div[^>]*block_light[^>]*>/); if (!i) exit
         n = split(substr($0, i), p, /<div[^>]*mini-line[^>]*>/)
         t = p[1]; d = (n > 1 ? p[2] : ""); sub(/<script.*/, "", d)
         gsub(/<[^>]*>|&nbsp;/, " ", t); gsub(/<[^>]*>|&nbsp;/, " ", d)
         gsub(/[ \t]+/, " ", t); gsub(/[ \t]+/, " ", d)
         sub(/^ /, "", t); sub(/ $/, "", t); sub(/^ /, "", d); sub(/ $/, "", d)
         if (t == "") exit
-        if (d != "" && length(d) <= 100) t = t " | " d
+        if (d ~ /[0-9]/ && length(d) <= 100) t = t " | " d
         print "Resultado: " substr(t, 1, 300)
     }'
 }
@@ -1384,7 +1388,7 @@ luta_acabou() {
             # "Vitoria!", Torneio "Luta acabou!". So depois de a conta ter
             # lutado: antes, o saguao do Rei mostra a batalha ANTERIOR.
             if [ "${_lt_lutou:-0}" = 1 ] && \
-               grep -q -E 'Batalha finalizada!|Vit[^ <]{1,8}ria!|Luta acabou!' "$1" 2>/dev/null; then
+               grep -q -E 'Batalha finalizada!|Vit[^ <]{1,8}ria!|Luta acabou!|Победа!' "$1" 2>/dev/null; then
                 LUTA_MOTIVO="o jogo declarou o fim da batalha"
                 luta_resultado "$1"
                 batalha_limpar
@@ -1406,6 +1410,9 @@ luta_acabou() {
             fi
             if [ $(( `date +%s` - _lt_fora_desde )) -ge "$_lz_max" ]; then
                 LUTA_MOTIVO="$_lz_mot"
+                # Fim sem texto conhecido (derrota do Coliseu, Rei russo...):
+                # a pagina fica guardada para ensinar o texto ao bot.
+                [ "${_lt_lutou:-0}" = 1 ] && cp "$1" "$TMP/fim_sem_texto_$2.html" 2>/dev/null
                 batalha_limpar
                 unset _lz_e _lz_max _lz_mot; return 0
             fi
