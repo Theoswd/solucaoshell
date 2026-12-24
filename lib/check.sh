@@ -95,14 +95,19 @@ check_rewards() {
     unset _ck_l
 }
 
+# 0 = inscrita agora, ou pagina do jogo sem o botao (ja inscrita, evento
+# fechado); 1 = pedido sem resposta ou pagina que nao e da conta logada.
 apply_event() {
     event_path="${1}"
-    fetch_page "/${event_path}/"
+    fetch_page "/${event_path}/" || return 1
     APPLY=`grep -o -E "/${event_path}/enter(Game|Fight)/[?]r=[0-9]+" "$TMP/SRC" | sed -n 1p`
     if [ -n "$APPLY" ]; then
-        fetch_page "$APPLY"
+        fetch_page "$APPLY" || return 1
+        [ "`sessao_estado "$TMP/SRC"`" = viva ] || return 1
         printf "Applied for battle\n"
+        return 0
     fi
+    [ "`sessao_estado "$TMP/SRC"`" = viva ]
 }
 
 use_elixir() {

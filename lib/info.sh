@@ -1,7 +1,7 @@
 #!/bin/sh
 
 # Versao global: o messages_info a imprime.
-versionNum="3.9.140"
+versionNum="3.9.141"
 # Aguarda o ultimo job em background ($! direto: PID pode ter 7+ digitos).
 # O argumento (segundos) e ignorado: quem corta e o --max-time do curl.
 time_exit() {
@@ -203,7 +203,8 @@ _rc_run() {
 
 # Uma linha por requisicao em $TMP/req.stat: "epoch codigo_http ms rc_curl"
 # (lida pelo lib/rede.sh). So read, aritmetica e >>: nenhum processo, salvo o
-# corte do arquivo a cada 300 linhas (fica com as 200 ultimas). Tambem diz
+# corte do arquivo a cada 300 linhas (fica com as 1500 ultimas: com 200, a
+# janela de 10 min do rede.sh perdia pedidos acima de 20 por minuto). Diz
 # se a conexao chegou a abrir: TE_CONECTOU=0 com %{time_connect} zero (o
 # pedido nao saiu do aparelho; ver pedido_nao_saiu).
 tele_registrar() {   # RC_DO_CURL
@@ -232,7 +233,7 @@ tele_registrar() {   # RC_DO_CURL
     _TL_N=$(( ${_TL_N:-0} + 1 ))
     if [ "$_TL_N" -ge 300 ]; then
         _TL_N=0
-        tail -n 200 "$TMP/req.stat" > "$TMP/req.stat.t" 2>/dev/null && mv -f "$TMP/req.stat.t" "$TMP/req.stat"
+        tail -n 1500 "$TMP/req.stat" > "$TMP/req.stat.t" 2>/dev/null && mv -f "$TMP/req.stat.t" "$TMP/req.stat"
     fi
     unset _tl_c _tl_t _tl_m _tl_a _tl_b _tl_x _tl_i _tl_d
     return 0

@@ -288,14 +288,11 @@ coliseum_start() {
         return
     fi
 
-    # Minutos que antecedem as inscricoes do run.sh: uma luta de Coliseu
-    # comecada ali cobriria a janela. 11:2x e 17:5x sao do Torneio de Equipe
-    # (faltavam: uma luta das 11:24 ou 17:54 tomava a inscricao dele).
-    if (case `date +%H:%M` in
-        (09:2[4-9]|09:5[4-9]|10:1[0-4]|10:2[4-9]|10:5[4-9]|11:2[4-9]|12:2[4-9]|13:5[4-9]|14:5[4-9]|15:5[4-9]|16:1[0-4]|16:2[4-9]|17:5[4-9]|18:5[4-9]|20:5[4-9]|21:2[4-9]|21:5[4-9]|22:2[4-9])
-            exit 1
-            ;;
-        esac)
+    # Janelas de inscricao do run.sh e os 5 min antes delas, como o resto da
+    # rotina (liga_fora_da_inscricao, em league.sh): uma luta de Coliseu
+    # comecada ali cobriria a inscricao. Antes a folga era de 1 min so, e uma
+    # luta mais longa no modo -cl tomava o evento.
+    if liga_fora_da_inscricao
     then
         if echo "$RUN" | grep -q -E '[-]boot'; then
             (

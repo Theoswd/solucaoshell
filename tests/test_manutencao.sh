@@ -3071,12 +3071,13 @@ grep -q 'access_link:-/coliseum/' "$LIB/coliseum.sh" \
     || bad "coliseu: espera com link vazio ainda pede a Home"
 
 # Link repetido na pagina: um clique com uma URL so; apply_event sem eco.
-_r=$( TMP="$_td10/ck"; mkdir -p "$TMP"; . "$LIB/check.sh" > /dev/null 2>&1
+_r=$( TMP="$_td10/ck"; mkdir -p "$TMP"; . "$LIB/info.sh" > /dev/null 2>&1; . "$LIB/check.sh" > /dev/null 2>&1
       FUNC_check_rewards=y
       fetch_page() { echo "[$1]" >> "$TMP/pedidos"
           case "$1" in
               /relic/reward/) echo "<a href='/relic/reward/1/?r=9'>x</a> <a href='/relic/reward/1/?r=9'>y</a>" > "$TMP/SRC" ;;
               /king/) echo "<a href='/king/enterGame/?r=4'>a</a> <a href='/king/enterGame/?r=4'>b</a>" > "$TMP/SRC" ;;
+              /king/enterGame/*) echo "<script>jsInterface.event(\"user=5;level=40\")</script>" > "$TMP/SRC" ;;
           esac; }
       check_rewards > /dev/null; apply_event king > "$TMP/saida"
       printf '%s|%s' "`tr '\n' ' ' < "$TMP/pedidos"`" "`cat "$TMP/saida"`" )
@@ -4885,9 +4886,9 @@ _r=`_tl57 'run_curl_exec() { printf "M 000 17.000001\n" > "$TMP/.req_meta"; retu
            sleep 0 & time_exit 17; awk "{ print \\$2, \\$3, \\$4 }" "$TMP/req.stat"; [ -s "$TMP/.req_meta" ] && printf resto'`
 check "telemetria: time_exit registra timeout (000, 17000 ms, rc 28) e ignora job sem curl" "000 17000 28" "$_r"
 rm -rf "$_td57/tmp"
-_r=`_tl57 '_TL_N=299; i=0; while [ $i -lt 350 ]; do echo "1 200 1 0" >> "$TMP/req.stat"; i=$((i+1)); done
+_r=`_tl57 '_TL_N=299; i=0; while [ $i -lt 1600 ]; do echo "1 200 1 0" >> "$TMP/req.stat"; i=$((i+1)); done
            printf "M 200 0.1\n" > "$TMP/.req_meta"; tele_registrar 0; grep -c . "$TMP/req.stat"'`
-check "telemetria: o req.stat e cortado para 200 linhas a cada 300 registros" 200 "$_r"
+check "telemetria: o req.stat e cortado para 1500 linhas a cada 300 registros" 1500 "$_r"
 # rede.sh: duas contas, uma linha fora da janela, P95 por histograma, 5xx e sem resposta.
 mkdir -p "$_td57/h/BR_Ana" "$_td57/h/BR_Bia"
 _ag=`date +%s`
@@ -4895,7 +4896,7 @@ _ag=`date +%s`
 { echo "$_ag 502 100 0"; echo "$_ag 000 17000 28"; } > "$_td57/h/BR_Bia/req.stat"
 _r=`SLS_HOME="$_td57/h" sh "$LIB/rede.sh" | awk '$1 == "BR_Ana" || $1 == "BR_Bia" || $1 == "TOTAL" { $1 = $1; print }' | tr '\n' '|'`
 check "rede.sh: tabela por conta e total (janela, media, P95, sem resposta, 5xx)" \
-      "BR_Ana 2,0 0,4s 0,4s 0 0|BR_Bia 0,2 0,1s 0,2s 1 1|TOTAL BR 2,2 0,4s 0,4s 1 1|" "$_r"
+      "BR_Ana 2,0 0,4s 0,4s 0 0 0|BR_Bia 0,2 0,1s 0,2s 1 1 0|TOTAL BR 2,2 0,4s 0,4s 1 1 0|" "$_r"
 _r=`SLS_HOME="$_td57/h" sh "$LIB/rede.sh" -linha 80`
 check "rede.sh -linha: uma linha por servidor para o painel" \
       "rede BR (10 min): 2,2 req/min · media 0,4 s · P95 0,4 s · 1 sem resposta · 1 HTTP 5xx" "$_r"
@@ -5607,7 +5608,7 @@ _r=$( TMP="$_td67/lg"; mkdir -p "$TMP"; eval "$(sed -n '/^_rl_voltas=0/,/^}/p' "
       rotate_log
       printf '%s %s %s' "`grep -c . "$TMP/req.stat"`" "`wc -c < "$TMP/blessing_blocked.log" | tr -d ' '`" \
           "`wc -c < "$TMP/blessing_blocked.log.1" | tr -d ' '`" )
-check "rotate_log: req.stat grande vira 200 linhas; blessing_blocked.log roda" "200 0 1048576" "$_r"
+check "rotate_log: req.stat grande vira 1500 linhas; blessing_blocked.log roda" "1500 0 1048576" "$_r"
 check "caverna -cv: o laco confere os logs" 1 "`sed -n '/^cave_start() {/,/^}/p' "$LIB/cave.sh" | grep -c 'rotate_log'`"
 # Sem blessing_blocked.log, ERROR_DEBUG e req.stat (o normal numa conta nova):
 # nenhuma linha de erro. Na 3.9.108 a 3.9.112 o "<" de um arquivo que nao
@@ -5617,13 +5618,15 @@ _r=$( TMP="$_td67/lg0"; mkdir -p "$TMP"; echo x > "$TMP/sls.log"
       rotate_log 2>&1 )
 check "rotate_log: arquivos que nao existem nao viram erro no log" "" "$_r"
 
-# --- Modo -cl: o Coliseu nao comeca nos minutos antes do Torneio de Equipe.
-_pt67=`sed -n 's/^ *(\(09:2\[4-9\]|.*\))$/\1/p' "$LIB/coliseum.sh" | head -n1`
-_r=""
-for _h in 11:24 11:29 17:54 17:59 11:20 17:50; do
-    eval "case $_h in $_pt67) _r=\"\${_r}B\" ;; *) _r=\"\${_r}L\" ;; esac"
-done
-check "modo -cl: bloqueia 11:24-11:29 e 17:54-17:59 (Torneio de Equipe), libera 11:20 e 17:50" "BBBBLL" "$_r"
+# --- Modo -cl: o Coliseu nao comeca nos minutos antes do Torneio de Equipe
+# (com a folga de 5 min da rotina desde a 3.9.141; antes a folga era de 1).
+_r=`( FUNC_coliseum=y; RUN=-cl; . "$LIB/league.sh" > /dev/null 2>&1; . "$LIB/coliseum.sh" > /dev/null 2>&1
+      date() { case "$1" in +%H:%M) echo "$_h" ;; *) command date "$@" ;; esac; }
+      coliseum_fight() { printf '<luta>'; }
+      for _h in 11:20 11:24 11:29 17:50 17:54 17:59 11:19 17:49; do
+          case "\`coliseum_start 2> /dev/null\`" in *'<luta>'*) printf L ;; *) printf B ;; esac
+      done )`
+check "modo -cl: bloqueia 11:20-11:29 e 17:50-17:59 (Torneio de Equipe), libera 11:19 e 17:49" "BBBBBBLL" "$_r"
 
 # --- Conta removida respondendo "n" para os dados: credencial e cookie saem.
 _r=$( _h="$_td67/rm"; mkdir -p "$_h/.sls/status" "$_h/.sls/BR_Ze"
@@ -6935,6 +6938,94 @@ _r=$( TMP="$_td140"; export TMP; . "$LIB/info.sh" > /dev/null 2>&1
 check "Torneio: elixir e erva na mesma acao viram [cura+erva]; erva sozinha, [erva]" " [cura+erva], [erva]," "$_r"
 check "luta_laco marca o elixir que saiu (LUTA_ELIXIR) so no ramo da erva" 1 "$(grep -c 'LUTA_ELIXIR=1' "$LIB/info.sh")"
 rm -rf "$_td140"; unset _td140; unset -f _fim140
+
+printf "\n=== 141. Caverna reconecta, Vale insiste na inscricao, telemetria inteira, Coliseu longe das inscricoes ===\n"
+_td141=`mktemp -d`
+
+# --- Modo -cv: ninguem reconectava. 6 h com a sessao caida = 424 pedidos e 0 login.
+_cv141() { # PAGINA -> logins e esperas de uma volta do cave_start
+    ( TMP="$_td141/cv"; rm -rf "$TMP"; mkdir -p "$TMP"; URL=http://jogo; RUN=-cv; export TMP URL RUN
+      . "$LIB/info.sh" > /dev/null 2>&1; . "$LIB/cave.sh" > /dev/null 2>&1
+      clan_id() { :; }; set_cave_limits() { :; }; _pg141="$1"
+      fetch_page() { printf '%s' "$_pg141" > "$TMP/SRC"; }
+      login_logoff() { echo login >> "$TMP/feito"; return "${_LL141:-0}"; }
+      espera_interrompivel() { echo "espera $1" >> "$TMP/feito"; }
+      cave_start > /dev/null 2>&1; tr '\n' ' ' < "$TMP/feito" )
+}
+_fora141='<h1>Error 404</h1><script>jsInterface.event("user=0")</script>'
+check "caverna -cv: sessao caida reconecta e volta logo" "login espera 15 " "`_cv141 "$_fora141"`"
+check "caverna -cv: login recusado espera os 60s de sempre" "login espera 60 " "`_LL141=1; _cv141 "$_fora141"`"
+check "caverna -cv: logada e sem acao nao faz login" "espera 60 " \
+    "`_cv141 '<script>jsInterface.event("user=5;level=40")</script>'`"
+check "caverna -cv: servidor mudo nao e sessao caida (sem login)" "espera 60 " "`_cv141 ''`"
+
+# --- Vale: uma tentativa so. O pedido das :55 sem resposta deixava a conta de fora.
+_vale141() { # FALHAS HORA -> inscricoes aceitas, leituras de /undying/ e avisos
+    ( TMP="$_td141/vale"; rm -rf "$TMP"; mkdir -p "$TMP"; URL=http://jogo; export TMP URL
+      . "$LIB/info.sh" > /dev/null 2>&1; . "$LIB/check.sh" > /dev/null 2>&1; . "$LIB/undying.sh" > /dev/null 2>&1
+      command date -d "2026-12-10 $2" +%s > "$TMP/ck"; echo "$1" > "$TMP/falhas"; : > "$TMP/req"
+      date() { read -r _d141 < "$TMP/ck"; command date -d "@$_d141" "$@"; }
+      sleep() { _s141=${1%s}; read -r _d141 < "$TMP/ck"; echo $(( _d141 + ${_s141%%.*} )) > "$TMP/ck"; }
+      _logada='<script>jsInterface.event("user=5;level=40")</script>'
+      fetch_page() {
+          echo "$1" >> "$TMP/req"; sleep 1
+          read -r _f141 < "$TMP/falhas"
+          if [ "$_f141" -gt 0 ]; then echo $(( _f141 - 1 )) > "$TMP/falhas"; : > "$TMP/SRC"; sleep 16; return 1; fi
+          case "$1" in
+              */enterGame/*) : > "$TMP/inscrita"; echo "$_logada" ;;
+              *) [ -f "$TMP/inscrita" ] || echo "<a href='/undying/enterGame/?r=9'>x</a>"; echo "$_logada" ;;
+          esac > "$TMP/SRC"; }
+      run_curl_exec() { sleep 1; echo "$_logada"; }; time_exit() { wait; TE_RC=0; }
+      hpmp() { HPPER=0; MPPER=0; }; use_elixir() { :; }; espera_janela() { :; }; undying_fight() { :; }
+      undying_start > "$TMP/saida" 2>&1
+      [ -f "$TMP/inscrita" ] && printf 'inscrita ' || printf 'fora '
+      printf '%s leituras, %s aviso' "`grep -c '^/undying/$' "$TMP/req"`" "`grep -c 'Vale: nao foi possivel' "$TMP/saida"`" )
+}
+check "Vale: pedido sem falha, uma leitura so (como antes)" "inscrita 1 leituras, 0 aviso" "`_vale141 0 09:55:03`"
+check "Vale: a primeira leitura sem resposta nao perde o evento" "inscrita 2 leituras, 0 aviso" "`_vale141 1 09:55:03`"
+check "Vale: servidor fora do ar para em 5 tentativas e avisa no log" "fora 5 leituras, 1 aviso" "`_vale141 99 09:55:03`"
+check "Vale: em :59 nao insiste (a hora cheia vem primeiro)" "fora 1 leituras, 1 aviso" "`_vale141 99 09:59:20`"
+# Pagina logada sem o botao = ja inscrita (worker relancado): nao insiste.
+_r=$( TMP="$_td141/ja"; mkdir -p "$TMP"; URL=http://jogo; export TMP URL
+      . "$LIB/info.sh" > /dev/null 2>&1; . "$LIB/check.sh" > /dev/null 2>&1
+      fetch_page() { printf '%s' "$_pj141" > "$TMP/SRC"; }
+      _pj141='<script>jsInterface.event("user=5;level=40")</script>'; apply_event undying > /dev/null; printf '%s' "$?"
+      _pj141='<html>502 Bad Gateway</html>'; apply_event undying > /dev/null; printf ' %s' "$?" )
+check "apply_event: ja inscrita = 0, pagina de erro = 1" "0 1" "$_r"
+
+# --- Telemetria: 60 req/min por 10 min apareciam como 20, e os 403/404 nao apareciam.
+mkdir -p "$_td141/h/BR_Ana"
+( TMP="$_td141/h/BR_Ana"; URL=http://jogo; export TMP URL; . "$LIB/info.sh" > /dev/null 2>&1
+  _i=0; _b141=$(( `date +%s` - 598 ))
+  agora_s() { _AGORA=$(( _b141 + _i )); }
+  while [ "$_i" -lt 598 ]; do
+      _i=$(( _i + 1 )); _c141=200; case "$_i" in *0) _c141=403 ;; *5) _c141=404 ;; esac
+      echo "M $_c141 0.3 0.1" > "$TMP/.req_meta"; tele_registrar 0
+  done )
+check "rede.sh: 598 pedidos em 10 min sao 60 por minuto, com os 119 HTTP 403/404" "BR_Ana 60 0,3s 0,4s 0 0 119" \
+    "`SLS_HOME="$_td141/h" sh "$LIB/rede.sh" 10 | awk '$1 == "BR_Ana" { $1 = $1; print }'`"
+check "rede.sh -linha: HTTP 4xx no rodape so quando ha" "1" \
+    "`SLS_HOME="$_td141/h" sh "$LIB/rede.sh" -linha 80 | grep -c '0 HTTP 5xx · 119 HTTP 4xx$'`"
+# Janela maior que o guardado: avisa em vez de mostrar uma taxa menor calada.
+_ag=`date +%s`
+awk -v a="$_ag" 'BEGIN { for (i = 1500; i > 0; i--) print a - i, 200, 300, 0 }' > "$_td141/h/BR_Ana/req.stat"
+check "rede.sh: janela maior que os registros guardados avisa" "1 0" \
+    "`SLS_HOME="$_td141/h" sh "$LIB/rede.sh" 60 | grep -c 'BR_Ana: so ha registro dos ultimos 25 min'` `SLS_HOME="$_td141/h" sh "$LIB/rede.sh" 10 | grep -c 'so ha registro'`"
+
+# --- Modo -cl: a luta do Coliseu para 5 min antes da inscricao, como o resto da rotina.
+_col141() { # HHMM -> lutou | nao
+    ( FUNC_coliseum=y; RUN=-cl; . "$LIB/league.sh" > /dev/null 2>&1; . "$LIB/coliseum.sh" > /dev/null 2>&1
+      _h141="$1"; date() { case "$1" in +%H:%M) echo "$_h141" ;; *) command date "$@" ;; esac; }
+      coliseum_fight() { printf lutou; }
+      _s141=`coliseum_start 2> /dev/null`; case "$_s141" in *lutou*) printf 'lutou ' ;; *) printf 'nao ' ;; esac )
+}
+check "Coliseu -cl: Vale (09:55) segura de 09:50 a 09:59" "lutou nao nao nao " \
+    "`_col141 09:49; _col141 09:50; _col141 09:54; _col141 09:59`"
+check "Coliseu -cl: Altares 20:55, Vale 21:55 e Rei 22:25 tambem" "nao nao nao " \
+    "`_col141 20:51; _col141 21:51; _col141 22:21`"
+check "Coliseu -cl: longe dos eventos luta como antes" "lutou lutou lutou " \
+    "`_col141 08:00; _col141 13:00; _col141 23:30`"
+rm -rf "$_td141"; unset _td141 _fora141 _ag; unset -f _cv141 _vale141 _col141
 
 rm -f "$_LACO"
 printf "\n=== RESUMO ===\n"

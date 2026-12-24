@@ -154,7 +154,21 @@ undying_start() {
     use_elixir
     # Inscricao: a batalha fica anotada para o worker relancado voltar a ela.
     batalha_marcar undying
-    apply_event undying
+    # Pedido sem resposta: insiste a cada 20s, ate cinco vezes e so ate :58
+    # (a hora cheia vem primeiro). Com uma tentativa so, um soluco de rede
+    # aqui deixava a conta esperando um Vale em que nao estava inscrita.
+    _vl_try=1
+    until apply_event undying; do
+      case `date +%M` in 5[5-8]) ;; *) _vl_try=5 ;; esac
+      if [ "$_vl_try" -ge 5 ]; then
+        printf "Vale: nao foi possivel confirmar a inscricao\n"
+        break
+      fi
+      _vl_try=$(( _vl_try + 1 ))
+      printf "Vale: inscricao sem resposta - tentativa %s de 5 em 20s\n" "$_vl_try"
+      sleep 20
+    done
+    unset _vl_try
     printf "Valley of the Immortals will be started... %s\n" "`date +%Hh:%Mm`"
 
     # Ate :59:50-:59:59, escalonado por conta (janela_alvo, em info.sh).
