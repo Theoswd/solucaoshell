@@ -110,9 +110,9 @@ coliseum_fight() {
 
             # Mesmo padrao dos outros modulos: 1 a 9 digitos (como o
             # parse_status; com 6, HP de 1.000.000 virava 100000), primeira
-            # ocorrencia.
-            USH=`grep -o -E '(hp)[^A-Za-z0-9]{1,4}[0-9]{1,9}' "$src_ram" | head -n 1 | grep -o -E '[0-9]+$'`
-            ENH=`grep -o -E '(nbsp)[^A-Za-z0-9]{1,2}[0-9]{1,9}' "$src_ram" | sed -n 's,nbsp[;],,;s,\ ,,;1p'`
+            # ocorrencia. O russo separa o milhar (574'214).
+            USH=`grep -o -E "(hp)[^A-Za-z0-9]{1,4}[0-9][0-9']{0,12}" "$src_ram" | sed -n "1{s,.*[^0-9'],,;s,',,g;p;}"`
+            ENH=`grep -o -E "(nbsp)[^A-Za-z0-9]{1,2}[0-9][0-9']{0,12}" "$src_ram" | sed -n "s,nbsp[;],,;s,\ ,,;s,',,g;1p"`
 
             ATK=`grep -o -E '/coliseum/atk/[?]r[=][0-9]+' "$src_ram" | sed -n 1p`
             ATKRND=`grep -o -E '/coliseum/atkrnd/[?]r[=][0-9]+' "$src_ram" | sed -n 1p`

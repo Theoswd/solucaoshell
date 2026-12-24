@@ -1,7 +1,7 @@
 #!/bin/sh
 
 # Versao global: o messages_info a imprime.
-versionNum="3.9.141"
+versionNum="3.9.142"
 # Aguarda o ultimo job em background ($! direto: PID pode ter 7+ digitos).
 # O argumento (segundos) e ignorado: quem corta e o --max-time do curl.
 time_exit() {
@@ -393,17 +393,18 @@ combate_ler() {
 
             # HP do jogador e HP do alvo. "[^A-Za-z0-9_][^A-Za-z0-9_]*" no
             # lugar de "{1,4}" pelo mesmo motivo: um ou mais separadores.
+            # \047 = apostrofo: o servidor russo separa o milhar (574\047214).
             hp = ""
-            if (match(todo, "hp[^A-Za-z0-9_][^A-Za-z0-9_]*[0-9][0-9]*")) {
+            if (match(todo, "hp[^A-Za-z0-9_][^A-Za-z0-9_]*[0-9][0-9\047]*")) {
                 hp = substr(todo, RSTART, RLENGTH)
-                sub(/^hp[^0-9]*/, "", hp)
+                sub(/^hp[^0-9]*/, "", hp); gsub(/\047/, "", hp)
             }
             grava("HP", hp)
 
             hp2 = ""
-            if (match(todo, "nbsp[^A-Za-z0-9_][^A-Za-z0-9_]*[0-9][0-9]*")) {
+            if (match(todo, "nbsp[^A-Za-z0-9_][^A-Za-z0-9_]*[0-9][0-9\047]*")) {
                 hp2 = substr(todo, RSTART, RLENGTH)
-                sub(/^nbsp[^0-9]*/, "", hp2)
+                sub(/^nbsp[^0-9]*/, "", hp2); gsub(/\047/, "", hp2)
             }
             grava("HP2", hp2)
 
@@ -1447,7 +1448,7 @@ full_atualizar() { # arquivo_do_HP_maximo
     # Num temporario: o /train sem resposta deixava o arquivo VAZIO, e com HP
     # maximo zero a conta nao cura na luta. Assim fica o que havia.
     (
-        run_curl_exec "$URL/train" | grep -o -E '\(([0-9]+)\)' | head -n1 | sed 's/[()]//g' > "$1.tmp"
+        run_curl_exec "$URL/train" | grep -o -E "\([0-9][0-9']*\)" | head -n1 | tr -d "()'" > "$1.tmp"
     ) </dev/null > /dev/null 2>&1 &
     time_exit 17
     if [ -s "$1.tmp" ]; then mv -f "$1.tmp" "$1"; else rm -f "$1.tmp"; fi
@@ -1557,15 +1558,15 @@ hpmp() {
             run_curl_exec "$URL/train" > "$TMP/TRAIN"
         ) </dev/null > /dev/null 2>&1 &
         time_exit 20
-        _fx=`grep -o -E '\(([0-9]+)\)' "$TMP/TRAIN" | head -n1 | sed 's/[()]//g'`
+        _fx=`grep -o -E "\([0-9][0-9']*\)" "$TMP/TRAIN" | head -n1 | tr -d "()'"`
         [ -n "$_fx" ] && FIXHP=$_fx
-        FIXMP=`grep -o -E ': [0-9]+' "$TMP/TRAIN" | sed -n '5s/: //p'`
+        FIXMP=`grep -o -E ": [0-9][0-9']*" "$TMP/TRAIN" | sed -n "5{s/: //;s/'//g;p;}"`
     fi
     unset _hp_fix _hp_leu
 
     # Mesma leitura do parse_status (ate 40 nao-digitos entre icone e numero).
-    NOWHP=`grep -o -E "health\.png' alt='hp'/>[^0-9]{0,40}[0-9]{1,9}" "$TMP/SRC" | grep -o -E '[0-9]{1,9}$' | head -n1`
-    NOWMP=`grep -o -E "mana\.png' alt='mp'/>[^0-9]{0,40}[0-9]{1,9}" "$TMP/SRC" | grep -o -E '[0-9]{1,9}$' | head -n1`
+    NOWHP=`grep -o -E "health\.png' alt='hp'/>[^0-9]{0,40}[0-9][0-9']{0,12}" "$TMP/SRC" | grep -o -E "[0-9][0-9']*$" | head -n1 | tr -d "'"`
+    NOWMP=`grep -o -E "mana\.png' alt='mp'/>[^0-9]{0,40}[0-9][0-9']{0,12}" "$TMP/SRC" | grep -o -E "[0-9][0-9']*$" | head -n1 | tr -d "'"`
 
     # FIXHP/FIXMP vazios (requisicao cortada): sem divisao por zero.
     if [ -n "$NOWHP" ] && [ -n "$FIXHP" ] && [ "$FIXHP" -gt 0 ] 2>/dev/null; then
@@ -1595,15 +1596,15 @@ hpmp() {
 status_ler() {
     ACC_HP=""; ACC_MP=""; ACC_LVL=""; ACC_GOLD=""; ACC_SILVER=""
     _ps_l=`printf '%s' "$1" | grep -o -E \
-        -e "health\.png' alt='hp'/>[^0-9]{0,40}[0-9]{1,9}" \
-        -e "mana\.png' alt='mp'/>[^0-9]{0,40}[0-9]{1,9}" \
+        -e "health\.png' alt='hp'/>[^0-9]{0,40}[0-9][0-9']{0,12}" \
+        -e "mana\.png' alt='mp'/>[^0-9]{0,40}[0-9][0-9']{0,12}" \
         -e "level\.png' alt='[^']*'/>[^0-9]{0,40}[0-9]{1,4}" \
         -e "gold\.png' alt='g'/>[^0-9]{0,40}[0-9][0-9.,']{0,14}[KMBkmb]?" \
         -e "silver\.png' alt='s'/>[^0-9]{0,40}[0-9][0-9.,']{0,14}[KMBkmb]?"`
     while IFS= read -r _ps_x; do
         case "$_ps_x" in
-            health*) [ -n "$ACC_HP" ]     || ACC_HP=${_ps_x##*[!0-9]} ;;
-            mana*)   [ -n "$ACC_MP" ]     || ACC_MP=${_ps_x##*[!0-9]} ;;
+            health*) [ -n "$ACC_HP" ]     || ACC_HP=${_ps_x##*[!0-9\']} ;;
+            mana*)   [ -n "$ACC_MP" ]     || ACC_MP=${_ps_x##*[!0-9\']} ;;
             level*)  [ -n "$ACC_LVL" ]    || ACC_LVL=${_ps_x##*[!0-9]} ;;
             gold*)   [ -n "$ACC_GOLD" ]   || ACC_GOLD=${_ps_x#"${_ps_x%%[0-9]*}"} ;;
             silver*) [ -n "$ACC_SILVER" ] || ACC_SILVER=${_ps_x#"${_ps_x%%[0-9]*}"} ;;
@@ -1611,6 +1612,9 @@ status_ler() {
     done <<EOF
 $_ps_l
 EOF
+    # Separador de milhar do servidor russo (574'214): sai, sem processo.
+    while case "$ACC_HP" in *\'*) ;; *) false ;; esac; do ACC_HP=${ACC_HP%%\'*}${ACC_HP#*\'}; done
+    while case "$ACC_MP" in *\'*) ;; *) false ;; esac; do ACC_MP=${ACC_MP%%\'*}${ACC_MP#*\'}; done
     unset _ps_l _ps_x
 }
 
@@ -1710,10 +1714,10 @@ fetch_train_stats() {
     [ -n "$_t" ] || return 1
     # Pagina de erro ou de login nao traz o HP maximo: mantem o ultimo lido
     # (vazio zeraria o limiar de cura). So a leitura com o HP maximo carimba.
-    _fx=`printf '%s' "$_t" | grep -o -E '\([0-9]{1,9}\)' | head -n1 | tr -d '()'`
+    _fx=`printf '%s' "$_t" | grep -o -E "\([0-9][0-9']{0,12}\)" | head -n1 | tr -d "()'"`
     _ft_hp=0
     [ -n "$_fx" ] && FIXHP=$_fx && _ft_hp=1 && date +%s > "$TMP/last_train" 2>/dev/null
-    _fx=`printf '%s' "$_t" | grep -o -E ': [0-9]+' | sed -n '5s/: //p'`
+    _fx=`printf '%s' "$_t" | grep -o -E ": [0-9][0-9']*" | sed -n "5{s/: //;s/'//g;p;}"`
     [ -n "$_fx" ] && FIXMP=$_fx
     unset _fx
     # Teto de energia, com o sufixo K/M; rotulo do BR ou do RU (Энергия).
@@ -1742,7 +1746,7 @@ messages_info() {
 
 player_stats() {
     fetch_page "/train"
-    STRENGTH=`grep -o -E ': [0-9]+' "$TMP/SRC" | sed -n '1s/: //p'`
+    STRENGTH=`grep -o -E ": [0-9][0-9']*" "$TMP/SRC" | sed -n '1s/: //p'`
     PLAYER_STRENGTH=`echo "$STRENGTH" | tr -cd '[:digit:]'`
     echo "$PLAYER_STRENGTH"
 }

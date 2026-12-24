@@ -56,8 +56,8 @@ liga_hp_baixo() {
 get_enemy_stat() {
     stat=`awk -v ini=$(( $1 + $2 )) '
         { s = $0
-          while (match(s, /: [0-9]+/)) {
-              n++; v = substr(s, RSTART + 2, RLENGTH - 2); s = substr(s, RSTART + RLENGTH)
+          while (match(s, /: [0-9][0-9\047]*/)) {
+              n++; v = substr(s, RSTART + 2, RLENGTH - 2); gsub(/\047/, "", v); s = substr(s, RSTART + RLENGTH)
               if (n >= ini && n < ini + 10 && v + 0 > 49) { print v; exit }
           } }' "$TMP/SRC" 2>/dev/null`
     if [ -n "$stat" ]; then echo "$stat"; return 0; fi

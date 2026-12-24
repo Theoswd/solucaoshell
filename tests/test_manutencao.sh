@@ -1892,9 +1892,11 @@ _r=$(
 unset _r
 # Coliseu: o USH aceita 1 a 9 digitos (3.9.108; eram 6), a primeira
 # ocorrencia (HP entre 1 e 9 e vida, nao morte; 123456 nao vira 12345).
-grep -q '\[0-9\]{1,9}. "\$src_ram" | head -n 1' "$LIB/coliseum.sh" \
-    && ok "coliseum.sh: HP de 1 digito nao passa por morte" \
-    || bad "coliseum.sh: HP entre 1 e 9 seria lido como morte"
+_r=`( src_ram=\`mktemp\`; for _v in 7 123456; do
+          echo "<img alt='hp'/> $_v</span> <img alt='hp'/> 99</span>" > "$src_ram"
+          eval "\`sed -n '/^ *USH=/p' "$LIB/coliseum.sh"\`"; printf '%s ' "$USH"
+      done; rm -f "$src_ram" )`
+check "coliseum.sh: HP de 1 digito nao passa por morte" "7 123456 " "$_r"
 # Espera sem luta nas Bandeiras / Coliseu do Cla: sem batalha a retomar.
 for _m in flagfight.sh clancoliseum.sh; do
     sed -n '/_start()/,/^}/p' "$LIB/$_m" | grep -q 'batalha_limpar' \
@@ -5579,16 +5581,17 @@ printf "%s\n" "<img src='/images/icon/health.png' alt='hp'/> 1234567 x" > "$_td6
 printf "%s\n" "<img src='/images/icon/health.png' alt='hp'/> 123456 x" > "$_td67/hp6"
 _r=""
 for _m in altars clanfight clandmg clancoliseum flagfight coliseum; do
-    _re=`sed -n 's/.*\((hp)\[^A-Za-z0-9\]{1,4}\[0-9\]{1,[0-9]}\).*/\1/p' "$LIB/$_m.sh" | head -n1`
-    _a=`grep -o -E "$_re" "$_td67/hp7" | grep -o -E '[0-9]+$'`
-    _b=`grep -o -E "$_re" "$_td67/hp6" | grep -o -E '[0-9]+$'`
-    _r="$_r$_m=$_a/$_b "
+    _r="$_r$_m=`( cd "$_td67" || exit; TMP="$_td67"; src_ram="$_td67/SRC"
+        for _p in hp7 hp6; do
+            cp $_p SRC; cp $_p src.html; rm -f HP USH; USH=""
+            eval "\`sed -n '/^ *grep -o -E .(hp)/p;/^ *USH=/p' "$LIB/$_m.sh"\`"
+            printf '%s/' "$USH\`cat HP USH 2> /dev/null\`"
+        done )` "
 done
 check "HP das lutas: 1234567 inteiro (e 123456 como antes) nos seis modulos" \
-    "altars=1234567/123456 clanfight=1234567/123456 clandmg=1234567/123456 clancoliseum=1234567/123456 flagfight=1234567/123456 coliseum=1234567/123456 " "$_r"
-_r=`sed -n 's/.*\((nbsp)\[^A-Za-z0-9\]{1,2}\[0-9\]{1,[0-9]}\).*/\1/p' "$LIB/coliseum.sh" | head -n1`
+    "altars=1234567/123456/ clanfight=1234567/123456/ clandmg=1234567/123456/ clancoliseum=1234567/123456/ flagfight=1234567/123456/ coliseum=1234567/123456/ " "$_r"
 check "Coliseu: HP do inimigo com ate 9 digitos" "1234567" \
-    "`printf '%s\n' '<span>&nbsp;1234567</span>' | grep -o -E "$_r" | grep -o -E '[0-9]+$'`"
+    "`( src_ram="$_td67/SRC"; echo '<span>&nbsp;1234567</span>' > "$src_ram"; eval "\`sed -n '/^ *ENH=/p' "$LIB/coliseum.sh"\`"; printf '%s' "$ENH" )`"
 
 # --- Disjuntor: tres contas falhando AO MESMO TEMPO abrem (cada uma grava o
 # seu arquivo; antes o awk+mv de uma podia apagar a linha de outra).
@@ -7026,6 +7029,50 @@ check "Coliseu -cl: Altares 20:55, Vale 21:55 e Rei 22:25 tambem" "nao nao nao "
 check "Coliseu -cl: longe dos eventos luta como antes" "lutou lutou lutou " \
     "`_col141 08:00; _col141 13:00; _col141 23:30`"
 rm -rf "$_td141"; unset _td141 _fora141 _ag; unset -f _cv141 _vale141 _col141
+
+printf "\n=== 142. HP com separador de milhar (servidor russo) ===\n"
+# --- HP com separador de milhar (tiwar.ru, relatorio de 24/12/2026): o /train
+# mostra (574'214) e a luta, 574'214. O bot lia 574 e ficava sem HP maximo:
+# 73 batalhas nas 7 contas russas sem nenhuma cura.
+_td142=`mktemp -d`
+_lt142="<img src='/images/icon/race/1.png' alt=''/> Eu <span class='nwr'><img src='/images/icon/health.png' alt='hp'/> 174'214</span> <img src='/images/icon/race/0.png' alt=''/> Alvo <span class='nwr'><img src='/images/icon/health.png' alt='hp'/>&nbsp;1'205'300</span>"
+_tr142="Здоровье <span>(574'214)</span> Сила: 11'201 Здоровье: 12'300 Ловкость: 9'100 Защита: 8'000 Мана: 3'450 <span class='blue'>Энергия:</span> <span class='white'>2'109</span>"
+_cb142="<img src='/i/health.png' alt='hp'/> <span class='white'>174'214</span> <img src='/i/mana.png' alt='mp'/> 1'725 <img src='/i/level.png' alt='lvl'/> 41"
+_h142() { # COMANDO, com os modulos carregados e o /train russo
+    ( TMP="$_td142/t"; rm -rf "$TMP"; mkdir -p "$TMP"; cd "$TMP" || exit; URL=http://jogo; export TMP URL
+      . "$LIB/info.sh" > /dev/null 2>&1; . "$LIB/crono.sh" > /dev/null 2>&1
+      run_curl() { echo "$_tr142"; }; run_curl_exec() { echo "$_tr142"; }
+      fetch_page() { echo "$_tr142" > "$TMP/SRC"; }
+      eval "$1" )
+}
+check "HP RU: /train com 574'214 da o HP e a mana maximos inteiros" "574214 3450" \
+    "`_h142 'fetch_train_stats; printf "%s %s" "$FIXHP" "$FIXMP"'`"
+check "HP RU: full_atualizar pelo /train de reserva" "574214" \
+    "`_h142 'fetch_train_stats() { return 1; }; FIXHP=""; full_atualizar "$TMP/FULL"; cat FULL'`"
+check "HP RU: hpmp -fix e a leitura da pagina (30% de HP, 50% de mana)" "574214 3450 174214 1725 30.34 50.00" \
+    "`_h142 'fetch_train_stats() { return 1; }
+             echo "$_cb142" > "$TMP/SRC"; fetch_page() { echo "$_cb142" > "$TMP/SRC"; }
+             hpmp -fix; printf "%s %s %s %s %s %s" "$FIXHP" "$FIXMP" "$NOWHP" "$NOWMP" "$HPPER" "$MPPER"'`"
+check "HP RU: cabecalho no painel" "174214 1725 41" \
+    "`_h142 'status_ler "$_cb142"; printf "%s %s %s" "$ACC_HP" "$ACC_MP" "$ACC_LVL"'`"
+check "HP RU: combate_ler (Torneio, Rei) le o seu HP, o do alvo e o limiar" "174214 1205300 218201" \
+    "`_h142 'echo 574214 > FULL; echo "$_lt142" > pg; combate_ler clanfight 38 15 pg > /dev/null; printf "%s %s %s" "\`cat HP\`" "\`cat HP2\`" "\`cat HLHP\`"'`"
+check "forca da conta com separador (player_stats)" "11201" "`_h142 'player_stats'`"
+check "Liga: forca do inimigo com separador (a mesma regua da conta)" "11900" \
+    "`_h142 '. "$LIB/league.sh"; echo "Сила: 11\047900 Здоровье: 12\047300" | sed "s/.047/\x27/g" > SRC; get_enemy_stat 0 1'`"
+# Os modulos de cla que leem o HP com grep: a linha real de cada um.
+for _m142 in altars clandmg clanfight clancoliseum flagfight; do
+    check "HP RU: $_m142 le 174214" "174214" \
+        "`_h142 'echo "$_lt142" > src.html; cp src.html SRC; src_ram="$TMP/SRC"
+                 eval "\`grep -h \"grep -o -E .(hp)\" \"$LIB/$_m142.sh\"\`"; cat HP USH 2> /dev/null | tr "\n" " " | sed "s/ .*//"'`"
+done
+check "HP RU: Coliseu le o seu HP e o do alvo" "174214 1205300" \
+    "`_h142 'echo "$_lt142" > SRC; src_ram="$TMP/SRC"; eval "\`sed -n \"/^ *USH=/p;/^ *ENH=/p\" \"$LIB/coliseum.sh\"\`"; printf "%s %s" "$USH" "$ENH"'`"
+# Sem separador (furiadetitas.net) nada muda.
+_lt142=`printf '%s' "$_lt142" | sed "s/174'214/17421/;s/1'205'300/8092/"`; _tr142="Vida (57421) Forca: 1 : 2 Vida: 3 Agi: 4 Def: 5 Mana: 345"
+check "HP BR, sem separador: igual a antes" "17421 8092 57421" \
+    "`_h142 'echo "$_lt142" > pg; combate_ler king 38 15 pg > /dev/null; fetch_train_stats; printf "%s %s %s" "\`cat HP\`" "\`cat HP2\`" "$FIXHP"'`"
+rm -rf "$_td142"; unset _td142 _cb142 _lt142 _tr142 _m142; unset -f _h142
 
 rm -f "$_LACO"
 printf "\n=== RESUMO ===\n"
