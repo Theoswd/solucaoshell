@@ -115,6 +115,11 @@ cq_assumir() {
             cq_pagina || break
             _ca_cl=`grep -o -E "/clan/${CLD}/quest/help/${_ca_id}/?[?]r=[0-9]+" "$TMP/CQUEST" | sed -n 1p`
             [ -n "$_ca_cl" ] || continue
+            # Regra do dono: nunca gasta ouro (ver botao_pago).
+            if botao_pago "$TMP/CQUEST" "$_ca_cl"; then
+                printf "Ajuda em missao do cla cobra ouro - nao clica (%s #%s)\n" "$_ca_tipo" "$_ca_id"
+                continue
+            fi
             fetch_page "$_ca_cl"
             cq_invalidar
             if cq_pagina && ! grep -q -E "/clan/${CLD}/quest/help/${_ca_id}/?[?]" "$TMP/CQUEST"; then

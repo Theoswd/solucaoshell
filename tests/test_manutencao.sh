@@ -7074,6 +7074,40 @@ check "HP BR, sem separador: igual a antes" "17421 8092 57421" \
     "`_h142 'echo "$_lt142" > pg; combate_ler king 38 15 pg > /dev/null; fetch_train_stats; printf "%s %s %s" "\`cat HP\`" "\`cat HP2\`" "$FIXHP"'`"
 rm -rf "$_td142"; unset _td142 _cb142 _lt142 _tr142 _m142; unset -f _h142
 
+printf "\n=== 143. Cura, ressurreicao e ajuda do cla nunca gastam ouro ===\n"
+_td143=`mktemp -d`
+_g143="<img src='/images/icon/gold.png' alt='g'/> 5"
+_p143() { # SECAO VERBO ROTULO -> pagina com o saldo de ouro no cabecalho
+    printf "%s" "<img src='/images/icon/gold.png' alt='g'/> 1'670 <a href='/$1/dodge/?r=4'>D</a> <a href='/$1/$2/?r=7'>$3</a> <a href='/$1/grass/?r=8'>E</a>"; }
+_h143() { ( TMP="$_td143/t"; rm -rf "$TMP"; mkdir -p "$TMP"; cd "$TMP" || exit; URL=http://jogo; CLD=9; export TMP URL
+      . "$LIB/info.sh" > /dev/null 2>&1; . "$LIB/clanquest.sh" > /dev/null 2>&1; src_ram="$TMP/SRC"
+      eval "$1" ) }
+# A linha real de cada modulo, com o botao gratis e com o pago.
+for _m143 in altars clanfight clandmg clancoliseum flagfight coliseum; do
+    _s143=$_m143; [ "$_m143" = clandmg ] && _s143=clandmgfight
+    for _c143 in "gratis:Curar:/$_s143/heal/?r=7" "pago:Curar $_g143:" "pago em russo:Лечить за 5 золота:"; do
+        _e143=${_c143##*:}; _r143=${_c143#*:}; _r143=${_r143%:*}
+        check "cura $_m143, botao ${_c143%%:*}" "$_e143" \
+            "`_h143 '_p143 $_s143 heal "$_r143" > SRC; cp SRC src.html
+                     eval "\`grep -h \"cura_gratis\" \"$LIB/$_m143.sh\"\`"; [ -f HEAL ] && cat HEAL || printf "%s" "$HEAL"'`"
+    done
+done
+check "combate_ler (Rei): cura gratis fica" "/king/heal/?r=7" \
+    "`_h143 '_p143 king heal Curar > pg; combate_ler king 38 15 pg > /dev/null; cat HEAL'`"
+check "combate_ler (Rei): cura paga sai, a erva gratis fica" "/king/grass/?r=8" \
+    "`_h143 '_p143 king heal "Curar $_g143" > pg; combate_ler king 38 15 pg > /dev/null; cat HEAL GRASS'`"
+_u143='run_curl_exec() { echo "$1" >> "$TMP/req"; echo ok; }; time_exit() { wait; TE_RC=0; }; : > req'
+check "ressurreicao gratis: clica" "0 http://jogo/altars/unrip/?r=7" \
+    "`_h143 "$_u143"'; _p143 altars unrip Voltar > pg; ressuscitar altars pg > /dev/null; printf "%s " "$?"; cat req'`"
+check "ressurreicao paga: nenhum pedido" "1 " \
+    "`_h143 "$_u143"'; _p143 altars unrip "Voltar $_g143" > pg; ressuscitar altars pg > /dev/null; printf "%s " "$?"; cat req'`"
+_q143='cq_ids() { echo 3; }; cq_pagina() { :; }; cq_invalidar() { rm -f CQUEST; : > CQUEST; }; cq_tomar() { return 1; }; fetch_page() { echo "$1" >> req; }; : > req'
+check "ajuda do cla gratis: clica" "/clan/9/quest/help/3/?r=7" \
+    "`_h143 "$_q143"'; echo "<a href=/clan/9/quest/help/3/?r=7>Ajudar</a>" > CQUEST; cq_assumir x > /dev/null; cat req'`"
+check "ajuda do cla paga: nenhum pedido" "" \
+    "`_h143 "$_q143"'; echo "<a href=/clan/9/quest/help/3/?r=7>Ajudar $_g143</a>" > CQUEST; cq_assumir x > /dev/null; cat req'`"
+rm -rf "$_td143"; unset _td143 _g143 _m143 _s143 _c143 _e143 _r143 _u143 _q143; unset -f _p143 _h143
+
 rm -f "$_LACO"
 printf "\n=== RESUMO ===\n"
 printf "  PASS=%s  FALHA=%s\n" "$PASS" "$FAIL"

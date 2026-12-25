@@ -13,7 +13,7 @@ clancoliseum_fight() {
     grep -o -E '(/clancoliseum/[a-z]{0,4}at[a-z]{0,3}k/[?]r[=][0-9]+)' "$src_ram" | sed -n '1p' > ATK 2>/dev/null
     grep -o -E '(/clancoliseum/at[a-z]{0,3}k[a-z]{3,6}/[?]r[=][0-9]+)' "$src_ram" | sed -n 1p > ATKRND 2>/dev/null
     grep -o -E '(/clancoliseum/dodge/[?]r[=][0-9]+)' "$src_ram" | sed -n 1p > DODGE 2>/dev/null
-    grep -o -E '(/clancoliseum/heal/[?]r[=][0-9]+)' "$src_ram" | sed -n 1p > HEAL 2>/dev/null
+    cura_gratis clancoliseum "$src_ram" > HEAL
     alvo_nome "$src_ram" > USER 2>/dev/null
     aliado_ler cla
     grep -o -E "(hp)[^A-Za-z0-9]{1,4}[0-9][0-9']{0,12}" "$src_ram" | sed "s,hp[']\\/[>],,;s,\ ,,;s,',,g" > USH 2>/dev/null

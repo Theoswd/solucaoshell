@@ -1,7 +1,7 @@
 #!/bin/sh
 
 # Versao global: o messages_info a imprime.
-versionNum="3.9.142"
+versionNum="3.9.143"
 # Aguarda o ultimo job em background ($! direto: PID pode ter 7+ digitos).
 # O argumento (segundos) e ignorado: quem corta e o --max-time do curl.
 time_exit() {
@@ -374,12 +374,12 @@ combate_ler() {
                 # pagina toda, o saldo de ouro do cabecalho apagaria tambem os
                 # itens gratuitos. Sem o </a> por perto o item e mantido: na
                 # duvida, perder um item de graca e pior que nao usa-lo.
-                if (alvo == "GRASS" || alvo == "STONE") {
+                if (alvo == "GRASS" || alvo == "STONE" || alvo == "HEAL") {
                     rotulo = substr(resto, 1, 300)
                     corte  = index(rotulo, "</a>")
                     if (corte > 0) {
                         rotulo = substr(rotulo, 1, corte)
-                        if (tolower(rotulo) ~ /gold|ouro/) alvo = ""
+                        if (tolower(rotulo) ~ /gold|ouro|золот|Золот/) alvo = ""
                     }
                 }
 
@@ -439,7 +439,22 @@ erva_gratis() { # SECAO ARQUIVO
             l = substr(t, RSTART, RLENGTH)
             r = substr(t, RSTART + RLENGTH, 300)
             c = index(r, "</a>")
-            if (c && tolower(substr(r, 1, c)) ~ /gold|ouro/) exit
+            if (c && tolower(substr(r, 1, c)) ~ /gold|ouro|золот|Золот/) exit
+            print l
+        }' "$2" 2>/dev/null
+}
+
+# Link da cura (elixir) so quando o botao nao cobra ouro, com a mesma regra:
+# os modulos que leem a pagina com grep usavam o link sem olhar o rotulo.
+cura_gratis() { # SECAO ARQUIVO
+    awk -v sec="$1" '
+        { t = t $0 " " }
+        END {
+            if (!match(t, "/" sec "/heal/[?]r[=][0-9]+")) exit
+            l = substr(t, RSTART, RLENGTH)
+            r = substr(t, RSTART + RLENGTH, 300)
+            c = index(r, "</a>")
+            if (c && tolower(substr(r, 1, c)) ~ /gold|ouro|золот|Золот/) exit
             print l
         }' "$2" 2>/dev/null
 }
@@ -455,7 +470,7 @@ botao_pago() {
     awk -v l="$2" '{ t = t $0 " " } END {
         i = index(t, l); if (!i) exit 1
         r = substr(t, i + length(l), 300); c = index(r, "</a>")
-        exit !(c && tolower(substr(r, 1, c)) ~ /gold|ouro/) }' "$1" 2>/dev/null
+        exit !(c && tolower(substr(r, 1, c)) ~ /gold|ouro|золот|Золот/) }' "$1" 2>/dev/null
 }
 
 itens_gratis() { # SECAO ARQUIVO
@@ -466,7 +481,7 @@ itens_gratis() { # SECAO ARQUIVO
                 l = substr(t, RSTART, RLENGTH)
                 r = substr(t, RSTART + RLENGTH, 300)
                 c = index(r, "</a>")
-                if (c && tolower(substr(r, 1, c)) ~ /gold|ouro/) l = ""
+                if (c && tolower(substr(r, 1, c)) ~ /gold|ouro|золот|Золот/) l = ""
             }
             if (l == "") printf "" > arq; else printf "%s\n", l > arq
             close(arq)
@@ -1517,6 +1532,12 @@ ressuscitar() {
     [ -s "$2" ] || return 1
     _rs_l=`grep -o -E "(/$1/unrip/[^A-Za-z0-9_]r[^A-Za-z0-9_][0-9]+)" "$2" 2>/dev/null | sed -n 1p`
     [ -n "$_rs_l" ] || { unset _rs_l; return 1; }
+    # Regra do dono: nunca gasta ouro (ver botao_pago). Paga = nao ha volta.
+    if botao_pago "$2" "$_rs_l"; then
+        printf "Ressurreicao cobra ouro (%s) - nao usa\n" "$1"
+        unset _rs_l
+        return 1
+    fi
     # Trava contra laco de unrip. So volta a zero quando o luta_hp vir HP de
     # verdade na tela — isto e, quando a ressurreicao tiver funcionado.
     _reviveu=1

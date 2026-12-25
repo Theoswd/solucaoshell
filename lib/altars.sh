@@ -11,7 +11,7 @@ altars_fight() {
     grep -o -E '(/[a-z]+/[a-z]{0,4}at[a-z]{0,3}k/[?]r[=][0-9]+)' "$TMP/src.html" | sed -n 1p > ATK 2>/dev/null
     grep -o -E '(/[a-z]+/at[a-z]{0,3}k[a-z]{3,6}/[?]r[=][0-9]+)' "$TMP/src.html" | sed -n 1p > ATKRND 2>/dev/null
     grep -o -E '(/altars/dodge/[?]r[=][0-9]+)' "$TMP/src.html" | sed -n 1p > DODGE 2>/dev/null
-    grep -o -E '(/altars/heal/[?]r[=][0-9]+)' "$TMP/src.html" | sed -n 1p > HEAL 2>/dev/null
+    cura_gratis altars "$TMP/src.html" > HEAL
     alvo_nome "$TMP/src.html" > USER 2>/dev/null
     aliado_ler cla
     grep -o -E "(hp)[^A-Za-z0-9]{1,4}[0-9][0-9']{0,12}" "$TMP/src.html" | sed "s,hp[']\\/[>],,;s,\ ,,;s,',,g" > HP 2>/dev/null
