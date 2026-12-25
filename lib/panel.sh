@@ -78,6 +78,7 @@ fi
 # Carrega um conjunto de icones. O modo vem por ARGUMENTO para o "-icones"
 # desenhar os tres e depois devolver o que estava valendo.
 painel_icones_carregar() {
+    I_FALHA="✗"; [ "$1" = 0 ] && I_FALHA="x"
     # HP, energia, nivel, ouro e prata sao TEXTO em todos os modos (pedido do
     # dono). Os simbolos de estado de um modo tem os mesmos bytes e colunas,
     # para o nome cair sempre na mesma coluna.
@@ -323,6 +324,68 @@ painel_regua() {
     while [ "$_rn" -gt 0 ]; do _rs="$_rs$_rc"; _rn=$((_rn - 1)); done
     printf '%b%s%b\n' "$C_LINHA" "$_rs" "$C_RESET"
     unset _rn _rc _rs
+}
+
+# Um lado do topo, de REDE_TXT (rede.sh -topo): _LD = texto com cor, _LW =
+# colunas dele (o "·" e o "✗" tem 1 coluna e mais de 1 byte). Vazio e 0 sem
+# dados do servidor. A falha so aparece a partir de 5%.
+painel_lado() { # TAG longo|curto
+    _LD=""; _LW=0
+    while IFS='|' read -r _ld_t _ld_r _ld_m _ld_f; do
+        [ "$_ld_t" = "$1" ] || continue
+        [ "$_ld_m" = "-" ] || _ld_m="${_ld_m}s"
+        _LW=$(( ${#_ld_t} + ${#_ld_r} + ${#_ld_m} + 6 ))
+        if [ "$2" = longo ]; then _ld_s=" · "; _LW=$(( _LW + 2 )); else _ld_s=" "; fi
+        _LD="$C_DIM$_ld_t $_ld_r/min$_ld_s$_ld_m$C_RESET"
+        if [ "$_ld_f" -ge 5 ]; then
+            _ld_c="$C_YELLOW"; [ "$_ld_f" -ge 50 ] && _ld_c="$C_RED"
+            if [ "$2" = longo ]; then _ld_x=" falha $_ld_f%"; _LW=$(( _LW + 8 + ${#_ld_f} ))
+            else _ld_x=" $I_FALHA$_ld_f%"; _LW=$(( _LW + 3 + ${#_ld_f} )); fi
+            _LD="$_LD$_ld_c$_ld_x$C_RESET"
+        fi
+    done <<EOF_LADO
+$REDE_TXT
+EOF_LADO
+    unset _ld_t _ld_r _ld_m _ld_f _ld_s _ld_c _ld_x
+}
+
+# TOPO: titulo centralizado, BR a esquerda e RU a direita (pedido do dono). O
+# titulo nunca sai do lugar: sem espaco ao lado, os numeros encurtam e, no
+# celular, vao para a linha de baixo.
+painel_topo() { # LARGURA HORA
+    # Largura em COLUNAS ("·" tem 2 bytes): parte fixa "Painel SLS · BR · " =
+    # 18 colunas, mais o relogio e o emoji do modo 1 (TITULO_W).
+    _tp_w=$(( 18 + ${#2} + ${TITULO_W:-0} ))
+    _tp_e=$(( ($1 - _tp_w) / 2 )); [ "$_tp_e" -lt 0 ] && _tp_e=0
+    _tp_d=$(( $1 - _tp_e - _tp_w ))
+    _tp_lado=0
+    for _tp_m in longo curto; do
+        painel_lado BR "$_tp_m"; _tp_b="$_LD"; _tp_bw=$_LW
+        painel_lado RU "$_tp_m"; _tp_r="$_LD"; _tp_rw=$_LW
+        # 1 coluna de margem e 2 de folga ate o titulo.
+        if { [ "$_tp_bw" -eq 0 ] || [ $(( _tp_bw + 3 )) -le "$_tp_e" ]; } && \
+           { [ "$_tp_rw" -eq 0 ] || [ $(( _tp_rw + 3 )) -le "$_tp_d" ]; }; then _tp_lado=1; break; fi
+    done
+    if [ "$_tp_lado" = 1 ] && [ "$_tp_bw" -gt 0 ]; then
+        printf " %b%*s" "$_tp_b" $(( _tp_e - _tp_bw - 1 )) ''
+    else
+        printf "%*s" "$_tp_e" ''
+    fi
+    printf "%s%bPainel SLS%b %b·%b %bBR%b %b· %s%b" "$I_TITULO" \
+           "$C_CYAN$C_BOLD" "$C_RESET" "$C_DIM" "$C_RESET" \
+           "$C_WHITE" "$C_RESET" "$C_DIM" "$2" "$C_RESET"
+    if [ "$_tp_lado" = 1 ]; then
+        [ "$_tp_rw" -gt 0 ] && printf "%*s%b" $(( _tp_d - _tp_rw - 1 )) '' "$_tp_r"
+        printf '\n'
+    else
+        _tp_v=$(( $1 - _tp_bw - _tp_rw ))
+        if [ "$_tp_bw" -gt 0 ] && [ "$_tp_rw" -gt 0 ] && [ "$_tp_v" -lt 2 ]; then
+            printf '\n%b\n%b\n' "$_tp_b" "$_tp_r"
+        else
+            printf '\n%b%*s%b\n' "$_tp_b" "$_tp_v" '' "$_tp_r"
+        fi
+    fi
+    unset _tp_w _tp_e _tp_d _tp_lado _tp_m _tp_b _tp_bw _tp_r _tp_rw _tp_v
 }
 
 # Separador dos campos que o painel_loop manda ao painel_render.
@@ -1297,14 +1360,12 @@ while true; do
     done 3< "$ACCOUNTS_FILE"
 
     if [ "${PANEL_DRAW:-$HAS_TTY}" = 1 ]; then
-        # Titulo centralizado. Largura em COLUNAS ("·" tem 2 bytes): parte fixa
-        # "Painel SLS · BR · " = 18 colunas, mais o relogio e o emoji do
-        # modo 1 (TITULO_W).
-        _pad=$(( (LARG - 18 - ${#agora} - ${TITULO_W:-0}) / 2 ))
-        [ "$_pad" -lt 0 ] && _pad=0
-        printf "%*s%s%bPainel SLS%b %b·%b %bBR%b %b· %s%b\n" "$_pad" '' "$I_TITULO" \
-               "$C_CYAN$C_BOLD" "$C_RESET" "$C_DIM" "$C_RESET" \
-               "$C_WHITE" "$C_RESET" "$C_DIM" "$agora" "$C_RESET"
+        # Telemetria (lib/rede.sh): recalculada a cada 6 desenhos (30-60 s).
+        _tl_v=$(( ${_tl_v:-0} + 1 ))
+        if [ "$_tl_v" -eq 1 ] || [ $(( _tl_v % 6 )) -eq 0 ]; then
+            REDE_TXT=$(sh "$LIBDIR/rede.sh" -topo 2>/dev/null)
+        fi
+        painel_topo "$LARG" "$agora"
         painel_regua "$LARG"
         printf '%s' "$LISTA" | painel_render
         painel_regua "$LARG" tracejada
@@ -1315,13 +1376,6 @@ while true; do
                 "$C_RED$C_BOLD" "$I_LIVE" "$n_fight" "$C_RESET"
             printf "%b" "$BATALHAS"
             painel_regua "$LARG" tracejada
-        fi
-
-        # Telemetria (lib/rede.sh): recalculada a cada 6 desenhos (30-60 s),
-        # uma linha por servidor.
-        _tl_v=$(( ${_tl_v:-0} + 1 ))
-        if [ "$_tl_v" -eq 1 ] || [ $(( _tl_v % 6 )) -eq 0 ]; then
-            REDE_TXT=$(sh "$LIBDIR/rede.sh" -linha "$LARG" 2>/dev/null)
         fi
 
         # RODAPE: contadores, proximo evento e avisos, cortados na largura
@@ -1353,14 +1407,6 @@ while true; do
                     _msg="codigo atualizado — feche e abra o painel: ctrl+c e ./status.sh"
                 fi
                 printf 'T%samarelo%s%s\n' "$_US" "$_US" "$_msg"
-            fi
-
-            # Telemetria: uma linha por servidor, sem processo novo aqui.
-            if [ -n "$REDE_TXT" ]; then
-                _tl_ifs=$IFS; IFS='
-'
-                for _tl_l in $REDE_TXT; do printf 'T%scinza%s%s\n' "$_US" "$_US" "$_tl_l"; done
-                IFS=$_tl_ifs; unset _tl_ifs _tl_l
             fi
 
             # Disjuntor global aberto (info.sh): servidor fora do ar.

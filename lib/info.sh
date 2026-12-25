@@ -1,7 +1,7 @@
 #!/bin/sh
 
 # Versao global: o messages_info a imprime.
-versionNum="3.9.140"
+versionNum="3.9.144"
 # Aguarda o ultimo job em background ($! direto: PID pode ter 7+ digitos).
 # O argumento (segundos) e ignorado: quem corta e o --max-time do curl.
 time_exit() {
@@ -203,7 +203,8 @@ _rc_run() {
 
 # Uma linha por requisicao em $TMP/req.stat: "epoch codigo_http ms rc_curl"
 # (lida pelo lib/rede.sh). So read, aritmetica e >>: nenhum processo, salvo o
-# corte do arquivo a cada 300 linhas (fica com as 200 ultimas). Tambem diz
+# corte do arquivo a cada 300 linhas (fica com as 1500 ultimas: com 200, a
+# janela de 10 min do rede.sh perdia pedidos acima de 20 por minuto). Diz
 # se a conexao chegou a abrir: TE_CONECTOU=0 com %{time_connect} zero (o
 # pedido nao saiu do aparelho; ver pedido_nao_saiu).
 tele_registrar() {   # RC_DO_CURL
@@ -232,7 +233,7 @@ tele_registrar() {   # RC_DO_CURL
     _TL_N=$(( ${_TL_N:-0} + 1 ))
     if [ "$_TL_N" -ge 300 ]; then
         _TL_N=0
-        tail -n 200 "$TMP/req.stat" > "$TMP/req.stat.t" 2>/dev/null && mv -f "$TMP/req.stat.t" "$TMP/req.stat"
+        tail -n 1500 "$TMP/req.stat" > "$TMP/req.stat.t" 2>/dev/null && mv -f "$TMP/req.stat.t" "$TMP/req.stat"
     fi
     unset _tl_c _tl_t _tl_m _tl_a _tl_b _tl_x _tl_i _tl_d
     return 0
@@ -373,12 +374,12 @@ combate_ler() {
                 # pagina toda, o saldo de ouro do cabecalho apagaria tambem os
                 # itens gratuitos. Sem o </a> por perto o item e mantido: na
                 # duvida, perder um item de graca e pior que nao usa-lo.
-                if (alvo == "GRASS" || alvo == "STONE") {
+                if (alvo == "GRASS" || alvo == "STONE" || alvo == "HEAL") {
                     rotulo = substr(resto, 1, 300)
                     corte  = index(rotulo, "</a>")
                     if (corte > 0) {
                         rotulo = substr(rotulo, 1, corte)
-                        if (tolower(rotulo) ~ /gold|ouro/) alvo = ""
+                        if (tolower(rotulo) ~ /gold|ouro|золот|Золот/) alvo = ""
                     }
                 }
 
@@ -392,17 +393,18 @@ combate_ler() {
 
             # HP do jogador e HP do alvo. "[^A-Za-z0-9_][^A-Za-z0-9_]*" no
             # lugar de "{1,4}" pelo mesmo motivo: um ou mais separadores.
+            # \047 = apostrofo: o servidor russo separa o milhar (574\047214).
             hp = ""
-            if (match(todo, "hp[^A-Za-z0-9_][^A-Za-z0-9_]*[0-9][0-9]*")) {
+            if (match(todo, "hp[^A-Za-z0-9_][^A-Za-z0-9_]*[0-9][0-9\047]*")) {
                 hp = substr(todo, RSTART, RLENGTH)
-                sub(/^hp[^0-9]*/, "", hp)
+                sub(/^hp[^0-9]*/, "", hp); gsub(/\047/, "", hp)
             }
             grava("HP", hp)
 
             hp2 = ""
-            if (match(todo, "nbsp[^A-Za-z0-9_][^A-Za-z0-9_]*[0-9][0-9]*")) {
+            if (match(todo, "nbsp[^A-Za-z0-9_][^A-Za-z0-9_]*[0-9][0-9\047]*")) {
                 hp2 = substr(todo, RSTART, RLENGTH)
-                sub(/^nbsp[^0-9]*/, "", hp2)
+                sub(/^nbsp[^0-9]*/, "", hp2); gsub(/\047/, "", hp2)
             }
             grava("HP2", hp2)
 
@@ -437,7 +439,22 @@ erva_gratis() { # SECAO ARQUIVO
             l = substr(t, RSTART, RLENGTH)
             r = substr(t, RSTART + RLENGTH, 300)
             c = index(r, "</a>")
-            if (c && tolower(substr(r, 1, c)) ~ /gold|ouro/) exit
+            if (c && tolower(substr(r, 1, c)) ~ /gold|ouro|золот|Золот/) exit
+            print l
+        }' "$2" 2>/dev/null
+}
+
+# Link da cura (elixir) so quando o botao nao cobra ouro, com a mesma regra:
+# os modulos que leem a pagina com grep usavam o link sem olhar o rotulo.
+cura_gratis() { # SECAO ARQUIVO
+    awk -v sec="$1" '
+        { t = t $0 " " }
+        END {
+            if (!match(t, "/" sec "/heal/[?]r[=][0-9]+")) exit
+            l = substr(t, RSTART, RLENGTH)
+            r = substr(t, RSTART + RLENGTH, 300)
+            c = index(r, "</a>")
+            if (c && tolower(substr(r, 1, c)) ~ /gold|ouro|золот|Золот/) exit
             print l
         }' "$2" 2>/dev/null
 }
@@ -453,7 +470,7 @@ botao_pago() {
     awk -v l="$2" '{ t = t $0 " " } END {
         i = index(t, l); if (!i) exit 1
         r = substr(t, i + length(l), 300); c = index(r, "</a>")
-        exit !(c && tolower(substr(r, 1, c)) ~ /gold|ouro/) }' "$1" 2>/dev/null
+        exit !(c && tolower(substr(r, 1, c)) ~ /gold|ouro|золот|Золот/) }' "$1" 2>/dev/null
 }
 
 itens_gratis() { # SECAO ARQUIVO
@@ -464,7 +481,7 @@ itens_gratis() { # SECAO ARQUIVO
                 l = substr(t, RSTART, RLENGTH)
                 r = substr(t, RSTART + RLENGTH, 300)
                 c = index(r, "</a>")
-                if (c && tolower(substr(r, 1, c)) ~ /gold|ouro/) l = ""
+                if (c && tolower(substr(r, 1, c)) ~ /gold|ouro|золот|Золот/) l = ""
             }
             if (l == "") printf "" > arq; else printf "%s\n", l > arq
             close(arq)
@@ -1446,7 +1463,7 @@ full_atualizar() { # arquivo_do_HP_maximo
     # Num temporario: o /train sem resposta deixava o arquivo VAZIO, e com HP
     # maximo zero a conta nao cura na luta. Assim fica o que havia.
     (
-        run_curl_exec "$URL/train" | grep -o -E '\(([0-9]+)\)' | head -n1 | sed 's/[()]//g' > "$1.tmp"
+        run_curl_exec "$URL/train" | grep -o -E "\([0-9][0-9']*\)" | head -n1 | tr -d "()'" > "$1.tmp"
     ) </dev/null > /dev/null 2>&1 &
     time_exit 17
     if [ -s "$1.tmp" ]; then mv -f "$1.tmp" "$1"; else rm -f "$1.tmp"; fi
@@ -1515,6 +1532,12 @@ ressuscitar() {
     [ -s "$2" ] || return 1
     _rs_l=`grep -o -E "(/$1/unrip/[^A-Za-z0-9_]r[^A-Za-z0-9_][0-9]+)" "$2" 2>/dev/null | sed -n 1p`
     [ -n "$_rs_l" ] || { unset _rs_l; return 1; }
+    # Regra do dono: nunca gasta ouro (ver botao_pago). Paga = nao ha volta.
+    if botao_pago "$2" "$_rs_l"; then
+        printf "Ressurreicao cobra ouro (%s) - nao usa\n" "$1"
+        unset _rs_l
+        return 1
+    fi
     # Trava contra laco de unrip. So volta a zero quando o luta_hp vir HP de
     # verdade na tela — isto e, quando a ressurreicao tiver funcionado.
     _reviveu=1
@@ -1556,15 +1579,15 @@ hpmp() {
             run_curl_exec "$URL/train" > "$TMP/TRAIN"
         ) </dev/null > /dev/null 2>&1 &
         time_exit 20
-        _fx=`grep -o -E '\(([0-9]+)\)' "$TMP/TRAIN" | head -n1 | sed 's/[()]//g'`
+        _fx=`grep -o -E "\([0-9][0-9']*\)" "$TMP/TRAIN" | head -n1 | tr -d "()'"`
         [ -n "$_fx" ] && FIXHP=$_fx
-        FIXMP=`grep -o -E ': [0-9]+' "$TMP/TRAIN" | sed -n '5s/: //p'`
+        FIXMP=`grep -o -E ": [0-9][0-9']*" "$TMP/TRAIN" | sed -n "5{s/: //;s/'//g;p;}"`
     fi
     unset _hp_fix _hp_leu
 
     # Mesma leitura do parse_status (ate 40 nao-digitos entre icone e numero).
-    NOWHP=`grep -o -E "health\.png' alt='hp'/>[^0-9]{0,40}[0-9]{1,9}" "$TMP/SRC" | grep -o -E '[0-9]{1,9}$' | head -n1`
-    NOWMP=`grep -o -E "mana\.png' alt='mp'/>[^0-9]{0,40}[0-9]{1,9}" "$TMP/SRC" | grep -o -E '[0-9]{1,9}$' | head -n1`
+    NOWHP=`grep -o -E "health\.png' alt='hp'/>[^0-9]{0,40}[0-9][0-9']{0,12}" "$TMP/SRC" | grep -o -E "[0-9][0-9']*$" | head -n1 | tr -d "'"`
+    NOWMP=`grep -o -E "mana\.png' alt='mp'/>[^0-9]{0,40}[0-9][0-9']{0,12}" "$TMP/SRC" | grep -o -E "[0-9][0-9']*$" | head -n1 | tr -d "'"`
 
     # FIXHP/FIXMP vazios (requisicao cortada): sem divisao por zero.
     if [ -n "$NOWHP" ] && [ -n "$FIXHP" ] && [ "$FIXHP" -gt 0 ] 2>/dev/null; then
@@ -1594,15 +1617,15 @@ hpmp() {
 status_ler() {
     ACC_HP=""; ACC_MP=""; ACC_LVL=""; ACC_GOLD=""; ACC_SILVER=""
     _ps_l=`printf '%s' "$1" | grep -o -E \
-        -e "health\.png' alt='hp'/>[^0-9]{0,40}[0-9]{1,9}" \
-        -e "mana\.png' alt='mp'/>[^0-9]{0,40}[0-9]{1,9}" \
+        -e "health\.png' alt='hp'/>[^0-9]{0,40}[0-9][0-9']{0,12}" \
+        -e "mana\.png' alt='mp'/>[^0-9]{0,40}[0-9][0-9']{0,12}" \
         -e "level\.png' alt='[^']*'/>[^0-9]{0,40}[0-9]{1,4}" \
         -e "gold\.png' alt='g'/>[^0-9]{0,40}[0-9][0-9.,']{0,14}[KMBkmb]?" \
         -e "silver\.png' alt='s'/>[^0-9]{0,40}[0-9][0-9.,']{0,14}[KMBkmb]?"`
     while IFS= read -r _ps_x; do
         case "$_ps_x" in
-            health*) [ -n "$ACC_HP" ]     || ACC_HP=${_ps_x##*[!0-9]} ;;
-            mana*)   [ -n "$ACC_MP" ]     || ACC_MP=${_ps_x##*[!0-9]} ;;
+            health*) [ -n "$ACC_HP" ]     || ACC_HP=${_ps_x##*[!0-9\']} ;;
+            mana*)   [ -n "$ACC_MP" ]     || ACC_MP=${_ps_x##*[!0-9\']} ;;
             level*)  [ -n "$ACC_LVL" ]    || ACC_LVL=${_ps_x##*[!0-9]} ;;
             gold*)   [ -n "$ACC_GOLD" ]   || ACC_GOLD=${_ps_x#"${_ps_x%%[0-9]*}"} ;;
             silver*) [ -n "$ACC_SILVER" ] || ACC_SILVER=${_ps_x#"${_ps_x%%[0-9]*}"} ;;
@@ -1610,6 +1633,9 @@ status_ler() {
     done <<EOF
 $_ps_l
 EOF
+    # Separador de milhar do servidor russo (574'214): sai, sem processo.
+    while case "$ACC_HP" in *\'*) ;; *) false ;; esac; do ACC_HP=${ACC_HP%%\'*}${ACC_HP#*\'}; done
+    while case "$ACC_MP" in *\'*) ;; *) false ;; esac; do ACC_MP=${ACC_MP%%\'*}${ACC_MP#*\'}; done
     unset _ps_l _ps_x
 }
 
@@ -1709,10 +1735,10 @@ fetch_train_stats() {
     [ -n "$_t" ] || return 1
     # Pagina de erro ou de login nao traz o HP maximo: mantem o ultimo lido
     # (vazio zeraria o limiar de cura). So a leitura com o HP maximo carimba.
-    _fx=`printf '%s' "$_t" | grep -o -E '\([0-9]{1,9}\)' | head -n1 | tr -d '()'`
+    _fx=`printf '%s' "$_t" | grep -o -E "\([0-9][0-9']{0,12}\)" | head -n1 | tr -d "()'"`
     _ft_hp=0
     [ -n "$_fx" ] && FIXHP=$_fx && _ft_hp=1 && date +%s > "$TMP/last_train" 2>/dev/null
-    _fx=`printf '%s' "$_t" | grep -o -E ': [0-9]+' | sed -n '5s/: //p'`
+    _fx=`printf '%s' "$_t" | grep -o -E ": [0-9][0-9']*" | sed -n "5{s/: //;s/'//g;p;}"`
     [ -n "$_fx" ] && FIXMP=$_fx
     unset _fx
     # Teto de energia, com o sufixo K/M; rotulo do BR ou do RU (Энергия).
@@ -1741,7 +1767,7 @@ messages_info() {
 
 player_stats() {
     fetch_page "/train"
-    STRENGTH=`grep -o -E ': [0-9]+' "$TMP/SRC" | sed -n '1s/: //p'`
+    STRENGTH=`grep -o -E ": [0-9][0-9']*" "$TMP/SRC" | sed -n '1s/: //p'`
     PLAYER_STRENGTH=`echo "$STRENGTH" | tr -cd '[:digit:]'`
     echo "$PLAYER_STRENGTH"
 }

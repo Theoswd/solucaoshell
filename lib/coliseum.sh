@@ -110,14 +110,14 @@ coliseum_fight() {
 
             # Mesmo padrao dos outros modulos: 1 a 9 digitos (como o
             # parse_status; com 6, HP de 1.000.000 virava 100000), primeira
-            # ocorrencia.
-            USH=`grep -o -E '(hp)[^A-Za-z0-9]{1,4}[0-9]{1,9}' "$src_ram" | head -n 1 | grep -o -E '[0-9]+$'`
-            ENH=`grep -o -E '(nbsp)[^A-Za-z0-9]{1,2}[0-9]{1,9}' "$src_ram" | sed -n 's,nbsp[;],,;s,\ ,,;1p'`
+            # ocorrencia. O russo separa o milhar (574'214).
+            USH=`grep -o -E "(hp)[^A-Za-z0-9]{1,4}[0-9][0-9']{0,12}" "$src_ram" | sed -n "1{s,.*[^0-9'],,;s,',,g;p;}"`
+            ENH=`grep -o -E "(nbsp)[^A-Za-z0-9]{1,2}[0-9][0-9']{0,12}" "$src_ram" | sed -n "s,nbsp[;],,;s,\ ,,;s,',,g;1p"`
 
             ATK=`grep -o -E '/coliseum/atk/[?]r[=][0-9]+' "$src_ram" | sed -n 1p`
             ATKRND=`grep -o -E '/coliseum/atkrnd/[?]r[=][0-9]+' "$src_ram" | sed -n 1p`
             DODGE=`grep -o -E '/coliseum/dodge/[?]r[=][0-9]+' "$src_ram" | sed -n 1p`
-            HEAL=`grep -o -E '/coliseum/heal/[?]r[=][0-9]+' "$src_ram" | sed -n 1p`
+            HEAL=`cura_gratis coliseum "$src_ram"`
 
             RHP=`awk -v ush="$USH" -v rper="$RPER" 'BEGIN { printf "%.0f", ush * rper / 100 + ush }'`
             # Marcas da pagina, calculadas uma vez por pagina.
@@ -288,14 +288,11 @@ coliseum_start() {
         return
     fi
 
-    # Minutos que antecedem as inscricoes do run.sh: uma luta de Coliseu
-    # comecada ali cobriria a janela. 11:2x e 17:5x sao do Torneio de Equipe
-    # (faltavam: uma luta das 11:24 ou 17:54 tomava a inscricao dele).
-    if (case `date +%H:%M` in
-        (09:2[4-9]|09:5[4-9]|10:1[0-4]|10:2[4-9]|10:5[4-9]|11:2[4-9]|12:2[4-9]|13:5[4-9]|14:5[4-9]|15:5[4-9]|16:1[0-4]|16:2[4-9]|17:5[4-9]|18:5[4-9]|20:5[4-9]|21:2[4-9]|21:5[4-9]|22:2[4-9])
-            exit 1
-            ;;
-        esac)
+    # Janelas de inscricao do run.sh e os 5 min antes delas, como o resto da
+    # rotina (liga_fora_da_inscricao, em league.sh): uma luta de Coliseu
+    # comecada ali cobriria a inscricao. Antes a folga era de 1 min so, e uma
+    # luta mais longa no modo -cl tomava o evento.
+    if liga_fora_da_inscricao
     then
         if echo "$RUN" | grep -q -E '[-]boot'; then
             (

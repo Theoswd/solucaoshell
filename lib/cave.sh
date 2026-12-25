@@ -66,7 +66,19 @@ cave_start() {
         # A condicao do laco e CONSTANTE: sem link de acao, sai. A espera e
         # porque o laco principal chama o cave_start de novo na hora.
         if [ -z "$CAVE" ]; then
-            printf "Caverna sem acao disponivel agora\n"
+            # SESSAO CAIDA: este modo nao passa pelo start() nem pelo
+            # descansar(), que reconectam nos outros; a conta ficava parada
+            # aqui para sempre. O login_logoff tem o portao de tentativas
+            # (relogin_liberado); os 15s evitam laco se a pagina insistir.
+            if [ "`sessao_estado "$TMP/SRC"`" = deslogado ]; then
+                printf "Caverna: a sessao caiu - reconectando\n"
+                if login_logoff; then
+                    espera_interrompivel 15
+                    break
+                fi
+            else
+                printf "Caverna sem acao disponivel agora\n"
+            fi
             espera_interrompivel 60
             break
         fi

@@ -1892,9 +1892,11 @@ _r=$(
 unset _r
 # Coliseu: o USH aceita 1 a 9 digitos (3.9.108; eram 6), a primeira
 # ocorrencia (HP entre 1 e 9 e vida, nao morte; 123456 nao vira 12345).
-grep -q '\[0-9\]{1,9}. "\$src_ram" | head -n 1' "$LIB/coliseum.sh" \
-    && ok "coliseum.sh: HP de 1 digito nao passa por morte" \
-    || bad "coliseum.sh: HP entre 1 e 9 seria lido como morte"
+_r=`( src_ram=\`mktemp\`; for _v in 7 123456; do
+          echo "<img alt='hp'/> $_v</span> <img alt='hp'/> 99</span>" > "$src_ram"
+          eval "\`sed -n '/^ *USH=/p' "$LIB/coliseum.sh"\`"; printf '%s ' "$USH"
+      done; rm -f "$src_ram" )`
+check "coliseum.sh: HP de 1 digito nao passa por morte" "7 123456 " "$_r"
 # Espera sem luta nas Bandeiras / Coliseu do Cla: sem batalha a retomar.
 for _m in flagfight.sh clancoliseum.sh; do
     sed -n '/_start()/,/^}/p' "$LIB/$_m" | grep -q 'batalha_limpar' \
@@ -3071,12 +3073,13 @@ grep -q 'access_link:-/coliseum/' "$LIB/coliseum.sh" \
     || bad "coliseu: espera com link vazio ainda pede a Home"
 
 # Link repetido na pagina: um clique com uma URL so; apply_event sem eco.
-_r=$( TMP="$_td10/ck"; mkdir -p "$TMP"; . "$LIB/check.sh" > /dev/null 2>&1
+_r=$( TMP="$_td10/ck"; mkdir -p "$TMP"; . "$LIB/info.sh" > /dev/null 2>&1; . "$LIB/check.sh" > /dev/null 2>&1
       FUNC_check_rewards=y
       fetch_page() { echo "[$1]" >> "$TMP/pedidos"
           case "$1" in
               /relic/reward/) echo "<a href='/relic/reward/1/?r=9'>x</a> <a href='/relic/reward/1/?r=9'>y</a>" > "$TMP/SRC" ;;
               /king/) echo "<a href='/king/enterGame/?r=4'>a</a> <a href='/king/enterGame/?r=4'>b</a>" > "$TMP/SRC" ;;
+              /king/enterGame/*) echo "<script>jsInterface.event(\"user=5;level=40\")</script>" > "$TMP/SRC" ;;
           esac; }
       check_rewards > /dev/null; apply_event king > "$TMP/saida"
       printf '%s|%s' "`tr '\n' ' ' < "$TMP/pedidos"`" "`cat "$TMP/saida"`" )
@@ -4885,9 +4888,9 @@ _r=`_tl57 'run_curl_exec() { printf "M 000 17.000001\n" > "$TMP/.req_meta"; retu
            sleep 0 & time_exit 17; awk "{ print \\$2, \\$3, \\$4 }" "$TMP/req.stat"; [ -s "$TMP/.req_meta" ] && printf resto'`
 check "telemetria: time_exit registra timeout (000, 17000 ms, rc 28) e ignora job sem curl" "000 17000 28" "$_r"
 rm -rf "$_td57/tmp"
-_r=`_tl57 '_TL_N=299; i=0; while [ $i -lt 350 ]; do echo "1 200 1 0" >> "$TMP/req.stat"; i=$((i+1)); done
+_r=`_tl57 '_TL_N=299; i=0; while [ $i -lt 1600 ]; do echo "1 200 1 0" >> "$TMP/req.stat"; i=$((i+1)); done
            printf "M 200 0.1\n" > "$TMP/.req_meta"; tele_registrar 0; grep -c . "$TMP/req.stat"'`
-check "telemetria: o req.stat e cortado para 200 linhas a cada 300 registros" 200 "$_r"
+check "telemetria: o req.stat e cortado para 1500 linhas a cada 300 registros" 1500 "$_r"
 # rede.sh: duas contas, uma linha fora da janela, P95 por histograma, 5xx e sem resposta.
 mkdir -p "$_td57/h/BR_Ana" "$_td57/h/BR_Bia"
 _ag=`date +%s`
@@ -4895,12 +4898,11 @@ _ag=`date +%s`
 { echo "$_ag 502 100 0"; echo "$_ag 000 17000 28"; } > "$_td57/h/BR_Bia/req.stat"
 _r=`SLS_HOME="$_td57/h" sh "$LIB/rede.sh" | awk '$1 == "BR_Ana" || $1 == "BR_Bia" || $1 == "TOTAL" { $1 = $1; print }' | tr '\n' '|'`
 check "rede.sh: tabela por conta e total (janela, media, P95, sem resposta, 5xx)" \
-      "BR_Ana 2,0 0,4s 0,4s 0 0|BR_Bia 0,2 0,1s 0,2s 1 1|TOTAL BR 2,2 0,4s 0,4s 1 1|" "$_r"
-_r=`SLS_HOME="$_td57/h" sh "$LIB/rede.sh" -linha 80`
-check "rede.sh -linha: uma linha por servidor para o painel" \
-      "rede BR (10 min): 2,2 req/min · media 0,4 s · P95 0,4 s · 1 sem resposta · 1 HTTP 5xx" "$_r"
-_r=`SLS_HOME="$_td57/vazio" sh "$LIB/rede.sh" -linha 80; printf '[%s]' "$?"`
-check "rede.sh -linha sem dados: nada no rodape" "[0]" "$_r"
+      "BR_Ana 2,0 0,4s 0,4s 0 0 0|BR_Bia 0,2 0,1s 0,2s 1 1 0|TOTAL BR 2,2 0,4s 0,4s 1 1 0|" "$_r"
+_r=`SLS_HOME="$_td57/h" sh "$LIB/rede.sh" -topo`
+check "rede.sh -topo: req/min, media e % sem resposta (1 de 22)" "BR|2,2|0,4|5" "$_r"
+_r=`SLS_HOME="$_td57/vazio" sh "$LIB/rede.sh" -topo; printf '[%s]' "$?"`
+check "rede.sh -topo sem dados: nada no topo" "[0]" "$_r"
 grep -q -- '-rede|--rede) shift; exec sh "$LIBDIR/rede.sh"' "$ROOT/status.sh" && ok "status.sh -rede chama o rede.sh" || bad "status.sh sem -rede"
 # Curl sem %{stderr} (antes da 7.63) desliga a telemetria na subida.
 _tlv57() { ( _v57=$1; curl() { printf 'curl %s (x) libcurl\n' "$_v57"; }; SLS_TAG=BR; SLS_USER=t; SLS_TELEMETRIA=1
@@ -5578,16 +5580,17 @@ printf "%s\n" "<img src='/images/icon/health.png' alt='hp'/> 1234567 x" > "$_td6
 printf "%s\n" "<img src='/images/icon/health.png' alt='hp'/> 123456 x" > "$_td67/hp6"
 _r=""
 for _m in altars clanfight clandmg clancoliseum flagfight coliseum; do
-    _re=`sed -n 's/.*\((hp)\[^A-Za-z0-9\]{1,4}\[0-9\]{1,[0-9]}\).*/\1/p' "$LIB/$_m.sh" | head -n1`
-    _a=`grep -o -E "$_re" "$_td67/hp7" | grep -o -E '[0-9]+$'`
-    _b=`grep -o -E "$_re" "$_td67/hp6" | grep -o -E '[0-9]+$'`
-    _r="$_r$_m=$_a/$_b "
+    _r="$_r$_m=`( cd "$_td67" || exit; TMP="$_td67"; src_ram="$_td67/SRC"
+        for _p in hp7 hp6; do
+            cp $_p SRC; cp $_p src.html; rm -f HP USH; USH=""
+            eval "\`sed -n '/^ *grep -o -E .(hp)/p;/^ *USH=/p' "$LIB/$_m.sh"\`"
+            printf '%s/' "$USH\`cat HP USH 2> /dev/null\`"
+        done )` "
 done
 check "HP das lutas: 1234567 inteiro (e 123456 como antes) nos seis modulos" \
-    "altars=1234567/123456 clanfight=1234567/123456 clandmg=1234567/123456 clancoliseum=1234567/123456 flagfight=1234567/123456 coliseum=1234567/123456 " "$_r"
-_r=`sed -n 's/.*\((nbsp)\[^A-Za-z0-9\]{1,2}\[0-9\]{1,[0-9]}\).*/\1/p' "$LIB/coliseum.sh" | head -n1`
+    "altars=1234567/123456/ clanfight=1234567/123456/ clandmg=1234567/123456/ clancoliseum=1234567/123456/ flagfight=1234567/123456/ coliseum=1234567/123456/ " "$_r"
 check "Coliseu: HP do inimigo com ate 9 digitos" "1234567" \
-    "`printf '%s\n' '<span>&nbsp;1234567</span>' | grep -o -E "$_r" | grep -o -E '[0-9]+$'`"
+    "`( src_ram="$_td67/SRC"; echo '<span>&nbsp;1234567</span>' > "$src_ram"; eval "\`sed -n '/^ *ENH=/p' "$LIB/coliseum.sh"\`"; printf '%s' "$ENH" )`"
 
 # --- Disjuntor: tres contas falhando AO MESMO TEMPO abrem (cada uma grava o
 # seu arquivo; antes o awk+mv de uma podia apagar a linha de outra).
@@ -5607,7 +5610,7 @@ _r=$( TMP="$_td67/lg"; mkdir -p "$TMP"; eval "$(sed -n '/^_rl_voltas=0/,/^}/p' "
       rotate_log
       printf '%s %s %s' "`grep -c . "$TMP/req.stat"`" "`wc -c < "$TMP/blessing_blocked.log" | tr -d ' '`" \
           "`wc -c < "$TMP/blessing_blocked.log.1" | tr -d ' '`" )
-check "rotate_log: req.stat grande vira 200 linhas; blessing_blocked.log roda" "200 0 1048576" "$_r"
+check "rotate_log: req.stat grande vira 1500 linhas; blessing_blocked.log roda" "1500 0 1048576" "$_r"
 check "caverna -cv: o laco confere os logs" 1 "`sed -n '/^cave_start() {/,/^}/p' "$LIB/cave.sh" | grep -c 'rotate_log'`"
 # Sem blessing_blocked.log, ERROR_DEBUG e req.stat (o normal numa conta nova):
 # nenhuma linha de erro. Na 3.9.108 a 3.9.112 o "<" de um arquivo que nao
@@ -5617,13 +5620,15 @@ _r=$( TMP="$_td67/lg0"; mkdir -p "$TMP"; echo x > "$TMP/sls.log"
       rotate_log 2>&1 )
 check "rotate_log: arquivos que nao existem nao viram erro no log" "" "$_r"
 
-# --- Modo -cl: o Coliseu nao comeca nos minutos antes do Torneio de Equipe.
-_pt67=`sed -n 's/^ *(\(09:2\[4-9\]|.*\))$/\1/p' "$LIB/coliseum.sh" | head -n1`
-_r=""
-for _h in 11:24 11:29 17:54 17:59 11:20 17:50; do
-    eval "case $_h in $_pt67) _r=\"\${_r}B\" ;; *) _r=\"\${_r}L\" ;; esac"
-done
-check "modo -cl: bloqueia 11:24-11:29 e 17:54-17:59 (Torneio de Equipe), libera 11:20 e 17:50" "BBBBLL" "$_r"
+# --- Modo -cl: o Coliseu nao comeca nos minutos antes do Torneio de Equipe
+# (com a folga de 5 min da rotina desde a 3.9.141; antes a folga era de 1).
+_r=`( FUNC_coliseum=y; RUN=-cl; . "$LIB/league.sh" > /dev/null 2>&1; . "$LIB/coliseum.sh" > /dev/null 2>&1
+      date() { case "$1" in +%H:%M) echo "$_h" ;; *) command date "$@" ;; esac; }
+      coliseum_fight() { printf '<luta>'; }
+      for _h in 11:20 11:24 11:29 17:50 17:54 17:59 11:19 17:49; do
+          case "\`coliseum_start 2> /dev/null\`" in *'<luta>'*) printf L ;; *) printf B ;; esac
+      done )`
+check "modo -cl: bloqueia 11:20-11:29 e 17:50-17:59 (Torneio de Equipe), libera 11:19 e 17:49" "BBBBBBLL" "$_r"
 
 # --- Conta removida respondendo "n" para os dados: credencial e cookie saem.
 _r=$( _h="$_td67/rm"; mkdir -p "$_h/.sls/status" "$_h/.sls/BR_Ze"
@@ -6935,6 +6940,202 @@ _r=$( TMP="$_td140"; export TMP; . "$LIB/info.sh" > /dev/null 2>&1
 check "Torneio: elixir e erva na mesma acao viram [cura+erva]; erva sozinha, [erva]" " [cura+erva], [erva]," "$_r"
 check "luta_laco marca o elixir que saiu (LUTA_ELIXIR) so no ramo da erva" 1 "$(grep -c 'LUTA_ELIXIR=1' "$LIB/info.sh")"
 rm -rf "$_td140"; unset _td140; unset -f _fim140
+
+printf "\n=== 141. Caverna reconecta, Vale insiste na inscricao, telemetria inteira, Coliseu longe das inscricoes ===\n"
+_td141=`mktemp -d`
+
+# --- Modo -cv: ninguem reconectava. 6 h com a sessao caida = 424 pedidos e 0 login.
+_cv141() { # PAGINA -> logins e esperas de uma volta do cave_start
+    ( TMP="$_td141/cv"; rm -rf "$TMP"; mkdir -p "$TMP"; URL=http://jogo; RUN=-cv; export TMP URL RUN
+      . "$LIB/info.sh" > /dev/null 2>&1; . "$LIB/cave.sh" > /dev/null 2>&1
+      clan_id() { :; }; set_cave_limits() { :; }; _pg141="$1"
+      fetch_page() { printf '%s' "$_pg141" > "$TMP/SRC"; }
+      login_logoff() { echo login >> "$TMP/feito"; return "${_LL141:-0}"; }
+      espera_interrompivel() { echo "espera $1" >> "$TMP/feito"; }
+      cave_start > /dev/null 2>&1; tr '\n' ' ' < "$TMP/feito" )
+}
+_fora141='<h1>Error 404</h1><script>jsInterface.event("user=0")</script>'
+check "caverna -cv: sessao caida reconecta e volta logo" "login espera 15 " "`_cv141 "$_fora141"`"
+check "caverna -cv: login recusado espera os 60s de sempre" "login espera 60 " "`_LL141=1; _cv141 "$_fora141"`"
+check "caverna -cv: logada e sem acao nao faz login" "espera 60 " \
+    "`_cv141 '<script>jsInterface.event("user=5;level=40")</script>'`"
+check "caverna -cv: servidor mudo nao e sessao caida (sem login)" "espera 60 " "`_cv141 ''`"
+
+# --- Vale: uma tentativa so. O pedido das :55 sem resposta deixava a conta de fora.
+_vale141() { # FALHAS HORA -> inscricoes aceitas, leituras de /undying/ e avisos
+    ( TMP="$_td141/vale"; rm -rf "$TMP"; mkdir -p "$TMP"; URL=http://jogo; export TMP URL
+      . "$LIB/info.sh" > /dev/null 2>&1; . "$LIB/check.sh" > /dev/null 2>&1; . "$LIB/undying.sh" > /dev/null 2>&1
+      command date -d "2026-12-10 $2" +%s > "$TMP/ck"; echo "$1" > "$TMP/falhas"; : > "$TMP/req"
+      date() { read -r _d141 < "$TMP/ck"; command date -d "@$_d141" "$@"; }
+      sleep() { _s141=${1%s}; read -r _d141 < "$TMP/ck"; echo $(( _d141 + ${_s141%%.*} )) > "$TMP/ck"; }
+      _logada='<script>jsInterface.event("user=5;level=40")</script>'
+      fetch_page() {
+          echo "$1" >> "$TMP/req"; sleep 1
+          read -r _f141 < "$TMP/falhas"
+          if [ "$_f141" -gt 0 ]; then echo $(( _f141 - 1 )) > "$TMP/falhas"; : > "$TMP/SRC"; sleep 16; return 1; fi
+          case "$1" in
+              */enterGame/*) : > "$TMP/inscrita"; echo "$_logada" ;;
+              *) [ -f "$TMP/inscrita" ] || echo "<a href='/undying/enterGame/?r=9'>x</a>"; echo "$_logada" ;;
+          esac > "$TMP/SRC"; }
+      run_curl_exec() { sleep 1; echo "$_logada"; }; time_exit() { wait; TE_RC=0; }
+      hpmp() { HPPER=0; MPPER=0; }; use_elixir() { :; }; espera_janela() { :; }; undying_fight() { :; }
+      undying_start > "$TMP/saida" 2>&1
+      [ -f "$TMP/inscrita" ] && printf 'inscrita ' || printf 'fora '
+      printf '%s leituras, %s aviso' "`grep -c '^/undying/$' "$TMP/req"`" "`grep -c 'Vale: nao foi possivel' "$TMP/saida"`" )
+}
+check "Vale: pedido sem falha, uma leitura so (como antes)" "inscrita 1 leituras, 0 aviso" "`_vale141 0 09:55:03`"
+check "Vale: a primeira leitura sem resposta nao perde o evento" "inscrita 2 leituras, 0 aviso" "`_vale141 1 09:55:03`"
+check "Vale: servidor fora do ar para em 5 tentativas e avisa no log" "fora 5 leituras, 1 aviso" "`_vale141 99 09:55:03`"
+check "Vale: em :59 nao insiste (a hora cheia vem primeiro)" "fora 1 leituras, 1 aviso" "`_vale141 99 09:59:20`"
+# Pagina logada sem o botao = ja inscrita (worker relancado): nao insiste.
+_r=$( TMP="$_td141/ja"; mkdir -p "$TMP"; URL=http://jogo; export TMP URL
+      . "$LIB/info.sh" > /dev/null 2>&1; . "$LIB/check.sh" > /dev/null 2>&1
+      fetch_page() { printf '%s' "$_pj141" > "$TMP/SRC"; }
+      _pj141='<script>jsInterface.event("user=5;level=40")</script>'; apply_event undying > /dev/null; printf '%s' "$?"
+      _pj141='<html>502 Bad Gateway</html>'; apply_event undying > /dev/null; printf ' %s' "$?" )
+check "apply_event: ja inscrita = 0, pagina de erro = 1" "0 1" "$_r"
+
+# --- Telemetria: 60 req/min por 10 min apareciam como 20, e os 403/404 nao apareciam.
+mkdir -p "$_td141/h/BR_Ana"
+( TMP="$_td141/h/BR_Ana"; URL=http://jogo; export TMP URL; . "$LIB/info.sh" > /dev/null 2>&1
+  _i=0; _b141=$(( `date +%s` - 598 ))
+  agora_s() { _AGORA=$(( _b141 + _i )); }
+  while [ "$_i" -lt 598 ]; do
+      _i=$(( _i + 1 )); _c141=200; case "$_i" in *0) _c141=403 ;; *5) _c141=404 ;; esac
+      echo "M $_c141 0.3 0.1" > "$TMP/.req_meta"; tele_registrar 0
+  done )
+check "rede.sh: 598 pedidos em 10 min sao 60 por minuto, com os 119 HTTP 403/404" "BR_Ana 60 0,3s 0,4s 0 0 119" \
+    "`SLS_HOME="$_td141/h" sh "$LIB/rede.sh" 10 | awk '$1 == "BR_Ana" { $1 = $1; print }'`"
+# Janela maior que o guardado: avisa em vez de mostrar uma taxa menor calada.
+_ag=`date +%s`
+awk -v a="$_ag" 'BEGIN { for (i = 1500; i > 0; i--) print a - i, 200, 300, 0 }' > "$_td141/h/BR_Ana/req.stat"
+check "rede.sh: janela maior que os registros guardados avisa" "1 0" \
+    "`SLS_HOME="$_td141/h" sh "$LIB/rede.sh" 60 | grep -c 'BR_Ana: so ha registro dos ultimos 25 min'` `SLS_HOME="$_td141/h" sh "$LIB/rede.sh" 10 | grep -c 'so ha registro'`"
+
+# --- Modo -cl: a luta do Coliseu para 5 min antes da inscricao, como o resto da rotina.
+_col141() { # HHMM -> lutou | nao
+    ( FUNC_coliseum=y; RUN=-cl; . "$LIB/league.sh" > /dev/null 2>&1; . "$LIB/coliseum.sh" > /dev/null 2>&1
+      _h141="$1"; date() { case "$1" in +%H:%M) echo "$_h141" ;; *) command date "$@" ;; esac; }
+      coliseum_fight() { printf lutou; }
+      _s141=`coliseum_start 2> /dev/null`; case "$_s141" in *lutou*) printf 'lutou ' ;; *) printf 'nao ' ;; esac )
+}
+check "Coliseu -cl: Vale (09:55) segura de 09:50 a 09:59" "lutou nao nao nao " \
+    "`_col141 09:49; _col141 09:50; _col141 09:54; _col141 09:59`"
+check "Coliseu -cl: Altares 20:55, Vale 21:55 e Rei 22:25 tambem" "nao nao nao " \
+    "`_col141 20:51; _col141 21:51; _col141 22:21`"
+check "Coliseu -cl: longe dos eventos luta como antes" "lutou lutou lutou " \
+    "`_col141 08:00; _col141 13:00; _col141 23:30`"
+rm -rf "$_td141"; unset _td141 _fora141 _ag; unset -f _cv141 _vale141 _col141
+
+printf "\n=== 142. HP com separador de milhar (servidor russo) ===\n"
+# --- HP com separador de milhar (tiwar.ru, relatorio de 24/12/2026): o /train
+# mostra (574'214) e a luta, 574'214. O bot lia 574 e ficava sem HP maximo:
+# 73 batalhas nas 7 contas russas sem nenhuma cura.
+_td142=`mktemp -d`
+_lt142="<img src='/images/icon/race/1.png' alt=''/> Eu <span class='nwr'><img src='/images/icon/health.png' alt='hp'/> 174'214</span> <img src='/images/icon/race/0.png' alt=''/> Alvo <span class='nwr'><img src='/images/icon/health.png' alt='hp'/>&nbsp;1'205'300</span>"
+_tr142="Здоровье <span>(574'214)</span> Сила: 11'201 Здоровье: 12'300 Ловкость: 9'100 Защита: 8'000 Мана: 3'450 <span class='blue'>Энергия:</span> <span class='white'>2'109</span>"
+_cb142="<img src='/i/health.png' alt='hp'/> <span class='white'>174'214</span> <img src='/i/mana.png' alt='mp'/> 1'725 <img src='/i/level.png' alt='lvl'/> 41"
+_h142() { # COMANDO, com os modulos carregados e o /train russo
+    ( TMP="$_td142/t"; rm -rf "$TMP"; mkdir -p "$TMP"; cd "$TMP" || exit; URL=http://jogo; export TMP URL
+      . "$LIB/info.sh" > /dev/null 2>&1; . "$LIB/crono.sh" > /dev/null 2>&1
+      run_curl() { echo "$_tr142"; }; run_curl_exec() { echo "$_tr142"; }
+      fetch_page() { echo "$_tr142" > "$TMP/SRC"; }
+      eval "$1" )
+}
+check "HP RU: /train com 574'214 da o HP e a mana maximos inteiros" "574214 3450" \
+    "`_h142 'fetch_train_stats; printf "%s %s" "$FIXHP" "$FIXMP"'`"
+check "HP RU: full_atualizar pelo /train de reserva" "574214" \
+    "`_h142 'fetch_train_stats() { return 1; }; FIXHP=""; full_atualizar "$TMP/FULL"; cat FULL'`"
+check "HP RU: hpmp -fix e a leitura da pagina (30% de HP, 50% de mana)" "574214 3450 174214 1725 30.34 50.00" \
+    "`_h142 'fetch_train_stats() { return 1; }
+             echo "$_cb142" > "$TMP/SRC"; fetch_page() { echo "$_cb142" > "$TMP/SRC"; }
+             hpmp -fix; printf "%s %s %s %s %s %s" "$FIXHP" "$FIXMP" "$NOWHP" "$NOWMP" "$HPPER" "$MPPER"'`"
+check "HP RU: cabecalho no painel" "174214 1725 41" \
+    "`_h142 'status_ler "$_cb142"; printf "%s %s %s" "$ACC_HP" "$ACC_MP" "$ACC_LVL"'`"
+check "HP RU: combate_ler (Torneio, Rei) le o seu HP, o do alvo e o limiar" "174214 1205300 218201" \
+    "`_h142 'echo 574214 > FULL; echo "$_lt142" > pg; combate_ler clanfight 38 15 pg > /dev/null; printf "%s %s %s" "\`cat HP\`" "\`cat HP2\`" "\`cat HLHP\`"'`"
+check "forca da conta com separador (player_stats)" "11201" "`_h142 'player_stats'`"
+check "Liga: forca do inimigo com separador (a mesma regua da conta)" "11900" \
+    "`_h142 '. "$LIB/league.sh"; echo "Сила: 11\047900 Здоровье: 12\047300" | sed "s/.047/\x27/g" > SRC; get_enemy_stat 0 1'`"
+# Os modulos de cla que leem o HP com grep: a linha real de cada um.
+for _m142 in altars clandmg clanfight clancoliseum flagfight; do
+    check "HP RU: $_m142 le 174214" "174214" \
+        "`_h142 'echo "$_lt142" > src.html; cp src.html SRC; src_ram="$TMP/SRC"
+                 eval "\`grep -h \"grep -o -E .(hp)\" \"$LIB/$_m142.sh\"\`"; cat HP USH 2> /dev/null | tr "\n" " " | sed "s/ .*//"'`"
+done
+check "HP RU: Coliseu le o seu HP e o do alvo" "174214 1205300" \
+    "`_h142 'echo "$_lt142" > SRC; src_ram="$TMP/SRC"; eval "\`sed -n \"/^ *USH=/p;/^ *ENH=/p\" \"$LIB/coliseum.sh\"\`"; printf "%s %s" "$USH" "$ENH"'`"
+# Sem separador (furiadetitas.net) nada muda.
+_lt142=`printf '%s' "$_lt142" | sed "s/174'214/17421/;s/1'205'300/8092/"`; _tr142="Vida (57421) Forca: 1 : 2 Vida: 3 Agi: 4 Def: 5 Mana: 345"
+check "HP BR, sem separador: igual a antes" "17421 8092 57421" \
+    "`_h142 'echo "$_lt142" > pg; combate_ler king 38 15 pg > /dev/null; fetch_train_stats; printf "%s %s %s" "\`cat HP\`" "\`cat HP2\`" "$FIXHP"'`"
+rm -rf "$_td142"; unset _td142 _cb142 _lt142 _tr142 _m142; unset -f _h142
+
+printf "\n=== 143. Cura, ressurreicao e ajuda do cla nunca gastam ouro ===\n"
+_td143=`mktemp -d`
+_g143="<img src='/images/icon/gold.png' alt='g'/> 5"
+_p143() { # SECAO VERBO ROTULO -> pagina com o saldo de ouro no cabecalho
+    printf "%s" "<img src='/images/icon/gold.png' alt='g'/> 1'670 <a href='/$1/dodge/?r=4'>D</a> <a href='/$1/$2/?r=7'>$3</a> <a href='/$1/grass/?r=8'>E</a>"; }
+_h143() { ( TMP="$_td143/t"; rm -rf "$TMP"; mkdir -p "$TMP"; cd "$TMP" || exit; URL=http://jogo; CLD=9; export TMP URL
+      . "$LIB/info.sh" > /dev/null 2>&1; . "$LIB/clanquest.sh" > /dev/null 2>&1; src_ram="$TMP/SRC"
+      eval "$1" ) }
+# A linha real de cada modulo, com o botao gratis e com o pago.
+for _m143 in altars clanfight clandmg clancoliseum flagfight coliseum; do
+    _s143=$_m143; [ "$_m143" = clandmg ] && _s143=clandmgfight
+    for _c143 in "gratis:Curar:/$_s143/heal/?r=7" "pago:Curar $_g143:" "pago em russo:Лечить за 5 золота:"; do
+        _e143=${_c143##*:}; _r143=${_c143#*:}; _r143=${_r143%:*}
+        check "cura $_m143, botao ${_c143%%:*}" "$_e143" \
+            "`_h143 '_p143 $_s143 heal "$_r143" > SRC; cp SRC src.html
+                     eval "\`grep -h \"cura_gratis\" \"$LIB/$_m143.sh\"\`"; [ -f HEAL ] && cat HEAL || printf "%s" "$HEAL"'`"
+    done
+done
+check "combate_ler (Rei): cura gratis fica" "/king/heal/?r=7" \
+    "`_h143 '_p143 king heal Curar > pg; combate_ler king 38 15 pg > /dev/null; cat HEAL'`"
+check "combate_ler (Rei): cura paga sai, a erva gratis fica" "/king/grass/?r=8" \
+    "`_h143 '_p143 king heal "Curar $_g143" > pg; combate_ler king 38 15 pg > /dev/null; cat HEAL GRASS'`"
+_u143='run_curl_exec() { echo "$1" >> "$TMP/req"; echo ok; }; time_exit() { wait; TE_RC=0; }; : > req'
+check "ressurreicao gratis: clica" "0 http://jogo/altars/unrip/?r=7" \
+    "`_h143 "$_u143"'; _p143 altars unrip Voltar > pg; ressuscitar altars pg > /dev/null; printf "%s " "$?"; cat req'`"
+check "ressurreicao paga: nenhum pedido" "1 " \
+    "`_h143 "$_u143"'; _p143 altars unrip "Voltar $_g143" > pg; ressuscitar altars pg > /dev/null; printf "%s " "$?"; cat req'`"
+_q143='cq_ids() { echo 3; }; cq_pagina() { :; }; cq_invalidar() { rm -f CQUEST; : > CQUEST; }; cq_tomar() { return 1; }; fetch_page() { echo "$1" >> req; }; : > req'
+check "ajuda do cla gratis: clica" "/clan/9/quest/help/3/?r=7" \
+    "`_h143 "$_q143"'; echo "<a href=/clan/9/quest/help/3/?r=7>Ajudar</a>" > CQUEST; cq_assumir x > /dev/null; cat req'`"
+check "ajuda do cla paga: nenhum pedido" "" \
+    "`_h143 "$_q143"'; echo "<a href=/clan/9/quest/help/3/?r=7>Ajudar $_g143</a>" > CQUEST; cq_assumir x > /dev/null; cat req'`"
+rm -rf "$_td143"; unset _td143 _g143 _m143 _s143 _c143 _e143 _r143 _u143 _q143; unset -f _p143 _h143
+
+printf "\n=== 144. Topo do painel: BR a esquerda, RU a direita, titulo parado ===\n"
+_topo144() { # LARGURA EMOJI REDE_TXT -> o topo sem cores
+    ( SLS_EMOJI="$2"; SLSDIR="$ROOT"; HOME=/nao/existe; . "$LIB/panel.sh" > /dev/null 2>&1
+      REDE_TXT="$3"; painel_topo "$1" 12:34:33 ) | sed "s/$(printf '\033')\[[0-9;]*m//g"; }
+_n144="BR|174|0,7|0
+RU|56|0,9|0"
+_f144="BR|174|0,7|4
+RU|56|0,9|22"
+check "topo largo: titulo no centro, um servidor de cada lado" \
+    " BR 174/min · 0,7s                        Painel SLS · BR · 12:34:33                         RU 56/min · 0,9s" "`_topo144 110 0 "$_n144"`"
+check "topo largo: falha so a partir de 5%, no lado do servidor" \
+    " BR 174/min · 0,7s                        Painel SLS · BR · 12:34:33               RU 56/min · 0,9s falha 22%" "`_topo144 110 0 "$_f144"`"
+check "topo de 80: encurta antes de sair do lado do titulo" \
+    " BR 174/min 0,7s           Painel SLS · BR · 12:34:33       RU 56/min 0,9s ✗22%" "`_topo144 80 2 "$_f144"`"
+check "topo do celular: numeros na linha de baixo" \
+    "         Painel SLS · BR · 12:34:33
+BR 174/min 0,7s          RU 56/min 0,9s ✗22%" "`_topo144 44 2 "$_f144"`"
+check "topo muito estreito: um servidor por linha" \
+    "     Painel SLS · BR · 12:34:33
+BR 174/min 0,7s ✗12%
+RU 56/min 0,9s ✗22%" "`_topo144 36 2 "BR|174|0,7|12
+RU|56|0,9|22"`"
+check "topo sem dados: so o titulo, no mesmo lugar" \
+    "                                          Painel SLS · BR · 12:34:33" "`_topo144 110 0 "" | sed 's/ *$//'`"
+check "topo so com RU, tudo sem resposta" \
+    "                                          Painel SLS · BR · 12:34:33                RU 6,0/min · - falha 100%" "`_topo144 110 0 "RU|6,0|-|100"`"
+check "topo: amarelo de 5% a 49%, vermelho de 50% para cima" "amarelo vermelho" \
+    "`( SLSDIR="$ROOT"; . "$LIB/panel.sh" > /dev/null 2>&1; for _p in 49 50; do REDE_TXT="BR|9|1,0|$_p"; painel_lado BR longo
+       case "$_LD" in *"$C_YELLOW falha"*) printf 'amarelo ' ;; *"$C_RED falha"*) printf vermelho ;; esac; done )`"
+check "painel: a telemetria saiu do rodape" 0 "`grep -c 'in \$REDE_TXT' "$LIB/panel.sh"`"
+unset _n144 _f144; unset -f _topo144
 
 rm -f "$_LACO"
 printf "\n=== RESUMO ===\n"

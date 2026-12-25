@@ -343,11 +343,11 @@ rotate_log() {
     # TELEMETRIA: o tele_registrar corta o req.stat a cada 300 registros DO
     # MESMO PROCESSO; um worker relancado antes disso (SIGKILL do Android)
     # recomecava a conta e o arquivo crescia sem limite. Aqui o corte vale
-    # pelo tamanho (64 KB, ~2000 linhas), na primeira volta de cada worker.
+    # pelo tamanho (64 KB, ~2700 linhas), na primeira volta de cada worker.
     _sz=""; [ -f "$TMP/req.stat" ] && _sz=$(wc -c < "$TMP/req.stat" 2>/dev/null)
     case "$_sz" in
         ''|*[!0-9]*) ;;
-        *) [ "$_sz" -gt 65536 ] && tail -n 200 "$TMP/req.stat" > "$TMP/req.stat.t" 2>/dev/null \
+        *) [ "$_sz" -gt 65536 ] && tail -n 1500 "$TMP/req.stat" > "$TMP/req.stat.t" 2>/dev/null \
                && mv -f "$TMP/req.stat.t" "$TMP/req.stat" ;;
     esac
     unset _lg _sz
