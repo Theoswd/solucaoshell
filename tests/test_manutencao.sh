@@ -4899,11 +4899,10 @@ _ag=`date +%s`
 _r=`SLS_HOME="$_td57/h" sh "$LIB/rede.sh" | awk '$1 == "BR_Ana" || $1 == "BR_Bia" || $1 == "TOTAL" { $1 = $1; print }' | tr '\n' '|'`
 check "rede.sh: tabela por conta e total (janela, media, P95, sem resposta, 5xx)" \
       "BR_Ana 2,0 0,4s 0,4s 0 0 0|BR_Bia 0,2 0,1s 0,2s 1 1 0|TOTAL BR 2,2 0,4s 0,4s 1 1 0|" "$_r"
-_r=`SLS_HOME="$_td57/h" sh "$LIB/rede.sh" -linha 80`
-check "rede.sh -linha: uma linha por servidor para o painel" \
-      "rede BR (10 min): 2,2 req/min · media 0,4 s · P95 0,4 s · 1 sem resposta · 1 HTTP 5xx" "$_r"
-_r=`SLS_HOME="$_td57/vazio" sh "$LIB/rede.sh" -linha 80; printf '[%s]' "$?"`
-check "rede.sh -linha sem dados: nada no rodape" "[0]" "$_r"
+_r=`SLS_HOME="$_td57/h" sh "$LIB/rede.sh" -topo`
+check "rede.sh -topo: req/min, media e % sem resposta (1 de 22)" "BR|2,2|0,4|5" "$_r"
+_r=`SLS_HOME="$_td57/vazio" sh "$LIB/rede.sh" -topo; printf '[%s]' "$?"`
+check "rede.sh -topo sem dados: nada no topo" "[0]" "$_r"
 grep -q -- '-rede|--rede) shift; exec sh "$LIBDIR/rede.sh"' "$ROOT/status.sh" && ok "status.sh -rede chama o rede.sh" || bad "status.sh sem -rede"
 # Curl sem %{stderr} (antes da 7.63) desliga a telemetria na subida.
 _tlv57() { ( _v57=$1; curl() { printf 'curl %s (x) libcurl\n' "$_v57"; }; SLS_TAG=BR; SLS_USER=t; SLS_TELEMETRIA=1
@@ -7007,8 +7006,6 @@ mkdir -p "$_td141/h/BR_Ana"
   done )
 check "rede.sh: 598 pedidos em 10 min sao 60 por minuto, com os 119 HTTP 403/404" "BR_Ana 60 0,3s 0,4s 0 0 119" \
     "`SLS_HOME="$_td141/h" sh "$LIB/rede.sh" 10 | awk '$1 == "BR_Ana" { $1 = $1; print }'`"
-check "rede.sh -linha: HTTP 4xx no rodape so quando ha" "1" \
-    "`SLS_HOME="$_td141/h" sh "$LIB/rede.sh" -linha 80 | grep -c '0 HTTP 5xx · 119 HTTP 4xx$'`"
 # Janela maior que o guardado: avisa em vez de mostrar uma taxa menor calada.
 _ag=`date +%s`
 awk -v a="$_ag" 'BEGIN { for (i = 1500; i > 0; i--) print a - i, 200, 300, 0 }' > "$_td141/h/BR_Ana/req.stat"
@@ -7107,6 +7104,38 @@ check "ajuda do cla gratis: clica" "/clan/9/quest/help/3/?r=7" \
 check "ajuda do cla paga: nenhum pedido" "" \
     "`_h143 "$_q143"'; echo "<a href=/clan/9/quest/help/3/?r=7>Ajudar $_g143</a>" > CQUEST; cq_assumir x > /dev/null; cat req'`"
 rm -rf "$_td143"; unset _td143 _g143 _m143 _s143 _c143 _e143 _r143 _u143 _q143; unset -f _p143 _h143
+
+printf "\n=== 144. Topo do painel: BR a esquerda, RU a direita, titulo parado ===\n"
+_topo144() { # LARGURA EMOJI REDE_TXT -> o topo sem cores
+    ( SLS_EMOJI="$2"; SLSDIR="$ROOT"; HOME=/nao/existe; . "$LIB/panel.sh" > /dev/null 2>&1
+      REDE_TXT="$3"; painel_topo "$1" 12:34:33 ) | sed "s/$(printf '\033')\[[0-9;]*m//g"; }
+_n144="BR|174|0,7|0
+RU|56|0,9|0"
+_f144="BR|174|0,7|4
+RU|56|0,9|22"
+check "topo largo: titulo no centro, um servidor de cada lado" \
+    " BR 174/min · 0,7s                        Painel SLS · BR · 12:34:33                         RU 56/min · 0,9s" "`_topo144 110 0 "$_n144"`"
+check "topo largo: falha so a partir de 5%, no lado do servidor" \
+    " BR 174/min · 0,7s                        Painel SLS · BR · 12:34:33               RU 56/min · 0,9s falha 22%" "`_topo144 110 0 "$_f144"`"
+check "topo de 80: encurta antes de sair do lado do titulo" \
+    " BR 174/min 0,7s           Painel SLS · BR · 12:34:33       RU 56/min 0,9s ✗22%" "`_topo144 80 2 "$_f144"`"
+check "topo do celular: numeros na linha de baixo" \
+    "         Painel SLS · BR · 12:34:33
+BR 174/min 0,7s          RU 56/min 0,9s ✗22%" "`_topo144 44 2 "$_f144"`"
+check "topo muito estreito: um servidor por linha" \
+    "     Painel SLS · BR · 12:34:33
+BR 174/min 0,7s ✗12%
+RU 56/min 0,9s ✗22%" "`_topo144 36 2 "BR|174|0,7|12
+RU|56|0,9|22"`"
+check "topo sem dados: so o titulo, no mesmo lugar" \
+    "                                          Painel SLS · BR · 12:34:33" "`_topo144 110 0 "" | sed 's/ *$//'`"
+check "topo so com RU, tudo sem resposta" \
+    "                                          Painel SLS · BR · 12:34:33                RU 6,0/min · - falha 100%" "`_topo144 110 0 "RU|6,0|-|100"`"
+check "topo: amarelo de 5% a 49%, vermelho de 50% para cima" "amarelo vermelho" \
+    "`( SLSDIR="$ROOT"; . "$LIB/panel.sh" > /dev/null 2>&1; for _p in 49 50; do REDE_TXT="BR|9|1,0|$_p"; painel_lado BR longo
+       case "$_LD" in *"$C_YELLOW falha"*) printf 'amarelo ' ;; *"$C_RED falha"*) printf vermelho ;; esac; done )`"
+check "painel: a telemetria saiu do rodape" 0 "`grep -c 'in \$REDE_TXT' "$LIB/panel.sh"`"
+unset _n144 _f144; unset -f _topo144
 
 rm -f "$_LACO"
 printf "\n=== RESUMO ===\n"
