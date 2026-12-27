@@ -178,13 +178,22 @@ king_fight() {
       if [ -s HEAL ] && \
          awk -v ush="$_hpat" -v hlhp="$HLHP" 'BEGIN { exit !(ush < hlhp) }' && \
          [ $(( _agora - _last_heal )) -ge "$LC" ]; then
+        _hp_ant="$_hpat"
         (
           read -r _l < HEAL; run_curl_exec "${URL}$_l" > "$TMP/SRC"
         ) </dev/null > /dev/null 2>&1 &
         time_exit 17; _saiu=1; pedido_nao_saiu && _saiu=0
+        # O cl_access pode reler a pagina: guarda o codigo do pedido da cura.
+        _rc_cura="${TE_RC:-0}"
         cl_access
-        # Pedido que nao saiu (pedido_nao_saiu): a cura nao valeu.
-        if [ "$_saiu" = 1 ]; then _last_heal="$_agora"; echo "$_last_heal" > last_heal; fi
+        # Pedido que nao saiu (pedido_nao_saiu): a cura nao valeu. Saiu, mas a
+        # pagina nao confirma: uma nova tentativa em LA segundos (cura_relogio).
+        if [ "$_saiu" = 1 ]; then
+          _bt_cura=0; [ -s HEAL ] && _bt_cura=1
+          CURA_RC="$_rc_cura"
+          cura_relogio "$_agora" "$_hp_ant" "$_hpat" "$_bt_cura" "$LA"
+          _last_heal="$CURA_RELOGIO"; echo "$_last_heal" > last_heal
+        fi
         _last_act="$_agora";  echo "$_last_act"  > last_atk
 
       # PRIORIDADE 2 — ESQUIVA: so com o rei morto, vida abaixo do limiar e a
@@ -286,6 +295,7 @@ king_fight() {
 
   unset cl_access acao_disponivel fase_ler
   unset _rei_morto _sem_rei _reconf _reviveu _virada _full HPER_REI HPER_POS
+  unset _hp_ant _rc_cura _bt_cura
   unset _last_dodge _last_grass _last_stone LD LC LG LS
   func_unset
   # Sem inscricao depois da luta: a de cada Rei e feita pelo king_start.

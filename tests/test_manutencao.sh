@@ -5733,7 +5733,7 @@ printf "\n=== 69. cura so conta a recarga quando a pagina confirma ===\n"
 # =============================================================================
 # Pedido do dono (3.9.110). Mesmo roteiro de paginas para o codigo ANTIGO (o
 # modulo atual com o cura_relogio de antes: grava sempre a hora do pedido) e
-# o NOVO, em seis modulos: HP 30000 de 100000 (abaixo do limiar), botao da
+# o NOVO, em sete modulos (o Rei entrou na 3.9.145): HP 30000 de 100000 (abaixo do limiar), botao da
 # cura sempre na tela, alvo inimigo fraco; relogio simulado, 1s por pedido,
 # 40s de luta. Cada clique na cura segue o roteiro: "ok" sobe o HP para
 # 70000, "recusa" deixa como esta (o jogo recusou). Saida: "segundos das
@@ -5774,7 +5774,8 @@ _cu69() {
 }
 for _m69 in "altars altars_fight altars" "clanfight clanfight_fight clanfight" \
             "clandmg clandmgfight_fight clandmgfight" "clancoliseum clancoliseum_fight clancoliseum" \
-            "clancommand clancommand_fight clancommand" "coliseum coliseum_fight coliseum"; do
+            "clancommand clancommand_fight clancommand" "coliseum coliseum_fight coliseum" \
+            "king king_fight king"; do
     set -- $_m69
     # Recusada a primeira: o antigo espera 90s com o HP baixo; o novo tenta
     # de novo LA segundos depois e a conta cura.
